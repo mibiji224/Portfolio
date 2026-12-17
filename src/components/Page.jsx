@@ -51,10 +51,10 @@ function useContent() {
 }
 
 // ---- small pieces -------------------------------------------------------------------------
-function Section({ id, n, name, title, lead, children }) {
+function Section({ id, n, name, title, lead, children, flush }) {
   return (
-    <section id={id} className="relative mx-auto w-full max-w-6xl px-6 py-20 md:py-28" style={{ scrollMarginTop: 40 }}>
-      <header className="mb-12 md:mb-16" data-reveal>
+    <section id={id} className={`relative mx-auto w-full max-w-6xl px-6 pt-20 md:pt-28 ${flush ? 'pb-0' : 'pb-20 md:pb-28'}`} style={{ scrollMarginTop: 40 }}>
+      <header className={flush ? 'mb-6' : 'mb-12 md:mb-16'} data-reveal>
         <p style={label}>{n} — {name}</p>
         <h2 className="mt-4 max-w-4xl text-4xl md:text-6xl" style={h}>{title}</h2>
         {lead && <p className="mt-5 max-w-2xl text-[17px] leading-relaxed" style={{ color: SOFT }}>{lead}</p>}
@@ -173,7 +173,8 @@ function ProjectShelf({ shelves }) {
     return () => io.disconnect()
   }, [])
   return (
-    <div ref={box} style={{ minHeight: 540 }}>
+    // full width of the screen and a full screen tall, so the shelf fills the page
+    <div ref={box} style={{ minHeight: 'max(100svh, 640px)', marginLeft: 'calc(50% - 50vw)', marginRight: 'calc(50% - 50vw)' }}>
       {near && (
         <Suspense fallback={<p style={{ ...label, textAlign: 'center', paddingTop: 120 }}>Setting up the shelf…</p>}>
           <BookShelf3D shelves={shelves} onOpen={setOpen} />
@@ -296,7 +297,7 @@ export default function Page() {
         <div className="mt-10 grid gap-10 md:grid-cols-3">{more.map((s, i) => <ServiceCard key={s.id} s={s} i={i + core.length} />)}</div>
       </Section>
 
-      <Section id="work" n="02" name="Selected work" title="Things I have built" lead="Each project is tagged with the services it shows.">
+      <Section id="work" flush n="02" name="Selected work" title="Things I have built" lead="Each project is tagged with the services it shows.">
         <ProjectShelf shelves={shelves} />
       </Section>
 

@@ -27,6 +27,12 @@ const FOIL = '#e7c889'
 const INK = '#1f1d1a'
 const SOFT = '#6b665f'
 const PAPER = '#f8f6f0'
+// the wooden roller at each end of a label scroll
+const scrollRod = {
+  width: 15, flex: 'none', borderRadius: 8, margin: '-5px 0',
+  background: 'linear-gradient(90deg, #6a4521 0%, #c8955a 38%, #e6bb82 52%, #8a5a2b 100%)',
+  boxShadow: 'inset 0 0 0 1px rgba(60,35,12,0.35)',
+}
 
 // stack geometry
 const BW = 4.4 // booklet width (landscape)
@@ -342,7 +348,11 @@ export default function BookShelf3D({ shelves, onOpen }) {
     const shelfMats = [woodMat, backMat, darkWoodMat, brassMat]
     const CW = 3.9 // inner width of a section
     const DIV = 0.22
-    const IH = 3.5 // inner height
+    const RH = 5.7 // height of a section: tall enough that the shelf fills a screen
+    const ROWS = 1 // three sections side by side, one row each
+    const HS = RH / 3.5 // how much taller the books are than the original proportions
+    const MID = 0.26 // thickness of the board between the rows
+    const IH = RH * ROWS + MID * (ROWS - 1) // inner height
     const DEPTH = 1.5
     const CENTERS = [-(CW + DIV), 0, CW + DIV]
     const TOTAL_W = CW * 3 + DIV * 2 + 0.5
@@ -360,6 +370,10 @@ export default function BookShelf3D({ shelves, onOpen }) {
     board(0.25, IH + 0.48, DEPTH, TOTAL_W / 2 - 0.125, IH / 2)
     board(DIV, IH, DEPTH, -(CW + DIV) / 2 - 0.0, IH / 2)
     board(DIV, IH, DEPTH, (CW + DIV) / 2, IH / 2)
+    // the boards between the rows, one per section so the dividers stay unbroken
+    for (let row = 1; row < ROWS; row++) {
+      for (const cx of CENTERS) board(CW, MID, DEPTH, cx, row * (RH + MID) - MID / 2)
+    }
     // A slim front nosing gives the boards a finished, furniture-like edge.
     const lip = (w, x, y) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.085, 0.1), darkWoodMat)
@@ -418,33 +432,41 @@ export default function BookShelf3D({ shelves, onOpen }) {
       shelf.add(hit)
       keep(hit.geometry); keep(hit.material)
 
-      // books standing on the shelf, packed from the left
+      // books standing on the shelf, packed from the left; the section's projects are split
+      // between its rows (the lower row first), and the lower row also holds a flat pile
       const r = seeded(k * 31 + 5)
-      let x = -CW / 2 + 0.14
-      const items = sec.items.slice(0, 12)
-      items.forEach((p, i) => {
-        const w = 0.2 + r() * 0.16
-        const hgt = 2.15 + r() * 0.95
-        const dep = 1.0 + r() * 0.22
-        if (x + w > CW / 2 - (items.length ? 1.55 : 0.2)) return
-        const color = LEATHERS[(i + k * 2) % LEATHERS.length]
-        const cover = keep(new THREE.MeshStandardMaterial({ color, roughness: 0.86 }))
-        const spine = keep(new THREE.MeshStandardMaterial({ map: keep(spineTexture(p.title, color, i, w, hgt)), roughness: 0.8 }))
-        const geo = keep(new THREE.BoxGeometry(w, hgt, dep))
-        const m = new THREE.Mesh(geo, [cover, cover, pagesMat, cover, spine, cover])
-        m.position.set(x + w / 2, hgt / 2, -DEPTH / 2 + 0.12 + dep / 2)
-        m.rotation.y = (r() - 0.5) * 0.02
-        m.castShadow = true; m.receiveShadow = true
-        g.add(m)
-        shelfMats.push(cover, spine)
-        x += w + 0.012
-      })
-      // a few booklets lying flat at the right of the section, a hint of what is inside
+      const items = sec.items.slice(0, 14)
+      const perRow = Math.ceil(items.length / ROWS)
+      for (let row = 0; row < ROWS; row++) {
+        const rowItems = items.slice(row * perRow, (row + 1) * perRow)
+        const y0 = row * (RH + MID)
+        let x = -CW / 2 + 0.14
+        const room = CW / 2 - (row === 0 && items.length ? 1.55 : 0.2)
+        rowItems.forEach((p, j) => {
+          const i = row * perRow + j
+          const w = (0.2 + r() * 0.16) * (1 + (HS - 1) * 0.3)
+          const hgt = (2.2 + r() * 1.0) * HS
+          const dep = (1.0 + r() * 0.22) * 1.1
+          if (x + w > room) return
+          const color = LEATHERS[(i + k * 2) % LEATHERS.length]
+          const cover = keep(new THREE.MeshStandardMaterial({ color, roughness: 0.86 }))
+          const spine = keep(new THREE.MeshStandardMaterial({ map: keep(spineTexture(p.title, color, i, w, hgt)), roughness: 0.8 }))
+          const geo = keep(new THREE.BoxGeometry(w, hgt, dep))
+          const m = new THREE.Mesh(geo, [cover, cover, pagesMat, cover, spine, cover])
+          m.position.set(x + w / 2, y0 + hgt / 2, -DEPTH / 2 + 0.12 + dep / 2)
+          m.rotation.y = (r() - 0.5) * 0.02
+          m.castShadow = true; m.receiveShadow = true
+          g.add(m)
+          shelfMats.push(cover, spine)
+          x += w + 0.012
+        })
+      }
+      // a few booklets lying flat at the right of the lower row, a hint of what is inside
       if (items.length) {
         for (let b = 0; b < 3; b++) {
           const col = keep(new THREE.MeshStandardMaterial({ color: LEATHERS[(k + b * 2) % LEATHERS.length], roughness: 0.8 }))
-          const m = new THREE.Mesh(keep(new THREE.BoxGeometry(1.25, 0.1, 0.9)), [pagesMat, col, col, col, pagesMat, pagesMat])
-          m.position.set(CW / 2 - 0.85 + (b - 1) * 0.06, 0.05 + b * 0.105, 0.25 + (b - 1) * 0.04)
+          const m = new THREE.Mesh(keep(new THREE.BoxGeometry(1.4, 0.12, 1.0)), [pagesMat, col, col, col, pagesMat, pagesMat])
+          m.position.set(CW / 2 - 0.85 + (b - 1) * 0.06, 0.06 + b * 0.125, 0.25 + (b - 1) * 0.04)
           m.rotation.y = 0.28 + b * 0.08
           m.castShadow = true; m.receiveShadow = true
           g.add(m)
@@ -522,8 +544,9 @@ export default function BookShelf3D({ shelves, onOpen }) {
     const shelfPose = () => {
       const aspect = camera.aspect
       const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
-      const dist = Math.max((TOTAL_W / 2 + 0.7) / (t * aspect), 3.2 / t)
-      return { px: 0, py: 2.7 + dist * 0.08, pz: dist, tx: 0, ty: 1.15, tz: 0 }
+      const dist = Math.max((TOTAL_W / 2 + 0.45) / (t * aspect), (IH / 2 + 1.2) / t) // the shelf reaches the edges
+      const ty = IH / 2 + 0.1
+      return { px: 0, py: ty, pz: dist, tx: 0, ty, tz: 0 } // level with the middle of the shelf, looking straight at it
     }
     const stackPose = () => {
       const aspect = camera.aspect
@@ -539,6 +562,8 @@ export default function BookShelf3D({ shelves, onOpen }) {
     let visible = true
     let raf = 0
     const view = { x: 0, y: 0 }
+    const ptr = { x: 0, y: 0 } // the cursor, in pixels inside the stage
+    const cur = { x: 0, y: 0 } // where the label scroll is, easing after the cursor
     const viewTarget = { x: 0, y: 0 }
     const ray = new THREE.Raycaster()
     const ndc = new THREE.Vector2()
@@ -562,6 +587,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
 
     const setHover = (k) => {
       if (k === hoverK) return
+      if (hoverK < 0) { cur.x = ptr.x; cur.y = ptr.y } // a fresh scroll starts at the cursor
       hoverK = k
       comps.forEach((c) => {
         const on = c.k === k && c.sec.items.length > 0
@@ -577,26 +603,43 @@ export default function BookShelf3D({ shelves, onOpen }) {
       else gsap.to(book, { peek: value, duration: value ? 0.3 : 0.22, ease: 'power3.out' })
     }
 
+    // Opening and closing a section is one continuous move, never a cut: the pile of booklets
+    // is lifted out of the section's lower row (small, where the flat pile sits), and grows and
+    // travels to the middle of the stage while the camera swings from the front of the shelf to
+    // above the pile, and the shelf fades out underneath it as it goes. Closing plays it backwards.
+    let activeK = 0
+    const pileSpot = (k) => ({ x: CENTERS[k] + CW / 2 - 0.85, y: 0.12, z: 0.45 })
+    const stackGroundOpacity = stackGround.material.opacity
+
     const enter = (k) => {
       const sec = shelves[k]
       if (mode !== 'shelf' || busy || !sec?.items.length) return
       busy = true
       mode = 'stack'
+      activeK = k
       viewTarget.x = 0; viewTarget.y = 0
       setHover(-1)
       buildStack(sec)
       stack.visible = true
       stackGround.visible = true
+      stackGround.material.opacity = 0
       dom.style.cursor = 'grab'
+      const from = pileSpot(k)
+      stack.position.set(from.x, from.y, from.z)
+      stack.scale.setScalar(0.26)
       books.forEach(place)
       setUi((u) => ({ ...u, mode: 'stack', section: k, top: 0, hover: null }))
       const tl = gsap.timeline({ onComplete: () => { busy = false } })
       tl.timeScale(speed)
-      tl.to(cam, { ...stackPose(), duration: 1.2, ease: 'power3.inOut' }, 0)
+      tl.to(cam, { ...stackPose(), duration: 1.6, ease: 'power2.inOut' }, 0)
+      tl.to(stack.position, { x: 0, y: 0, z: 0, duration: 1.5, ease: 'power2.inOut' }, 0.05)
+      tl.to(stack.scale, { x: 1, y: 1, z: 1, duration: 1.5, ease: 'power2.inOut' }, 0.05)
       const f = { v: 1 }
-      tl.to(f, { v: 0, duration: 0.6, ease: 'power1.in', onUpdate: () => setShelfFade(f.v) }, 0.1)
-      books.slice(0, SHOWN).reverse().forEach((b, j) => {
-        tl.fromTo(b, { lift: 7 }, { lift: 0, duration: 0.65, ease: 'power2.in' }, 0.55 + j * 0.08)
+      tl.to(f, { v: 0, duration: 1.0, ease: 'power1.inOut', onUpdate: () => setShelfFade(f.v) }, 0.4)
+      tl.to(stackGround.material, { opacity: stackGroundOpacity, duration: 0.8, ease: 'power1.out' }, 0.9)
+      // the booklets settle into a neat pile as they arrive
+      books.slice(0, SHOWN).forEach((bk, j) => {
+        tl.fromTo(bk, { lift: 0.9 + j * 0.25 }, { lift: 0, duration: 0.7, ease: 'power2.out' }, 0.7 + j * 0.05)
       })
       sfx.open()
     }
@@ -604,13 +647,23 @@ export default function BookShelf3D({ shelves, onOpen }) {
     const back = () => {
       if (mode !== 'stack' || busy) return
       busy = true
-      const tl = gsap.timeline({ onComplete: () => { clearStack(); stack.visible = false; stackGround.visible = false; mode = 'shelf'; dom.style.cursor = 'default'; busy = false } })
+      const to = pileSpot(activeK)
+      const tl = gsap.timeline({
+        onComplete: () => {
+          clearStack(); stack.visible = false; stackGround.visible = false
+          stack.position.set(0, 0, 0); stack.scale.setScalar(1)
+          stackGround.material.opacity = stackGroundOpacity
+          mode = 'shelf'; dom.style.cursor = 'default'; busy = false
+        },
+      })
       tl.timeScale(speed)
-      order.slice(0, SHOWN).forEach((b, j) => tl.to(b, { lift: 7, duration: 0.5, ease: 'power2.in' }, j * 0.06))
-      tl.add(() => { shelf.visible = true; ground.visible = true; setShelfFade(0.0001) }, 0.35)
+      tl.add(() => { shelf.visible = true; ground.visible = true; setShelfFade(0.0001) }, 0)
       const f = { v: 0 }
-      tl.to(cam, { ...shelfPose(), duration: 1.1, ease: 'power3.inOut' }, 0.3)
-      tl.to(f, { v: 1, duration: 0.7, ease: 'power1.out', onUpdate: () => setShelfFade(f.v) }, 0.6)
+      tl.to(f, { v: 1, duration: 1.0, ease: 'power1.inOut', onUpdate: () => setShelfFade(f.v) }, 0.1)
+      tl.to(stackGround.material, { opacity: 0, duration: 0.5 }, 0)
+      tl.to(cam, { ...shelfPose(), duration: 1.5, ease: 'power2.inOut' }, 0)
+      tl.to(stack.position, { x: to.x, y: to.y, z: to.z, duration: 1.4, ease: 'power2.inOut' }, 0.1)
+      tl.to(stack.scale, { x: 0.26, y: 0.26, z: 0.26, duration: 1.4, ease: 'power2.inOut' }, 0.1)
       setUi((u) => ({ ...u, mode: 'shelf', section: null }))
     }
 
@@ -651,9 +704,12 @@ export default function BookShelf3D({ shelves, onOpen }) {
     }
     const onMove = (e) => {
       if (mode === 'shelf' && !busy) {
+        const box = dom.getBoundingClientRect()
+        ptr.x = e.clientX - box.left; ptr.y = e.clientY - box.top
         toNdc(e)
-        viewTarget.x = reduce ? 0 : ndc.x
-        viewTarget.y = reduce ? 0 : ndc.y
+        // the shelf is seen straight on and stays put: no camera drift toward the cursor
+        viewTarget.x = 0
+        viewTarget.y = 0
         ray.setFromCamera(ndc, camera)
         const hit = ray.intersectObjects(hits, false)[0]
         setHover(hit ? hit.object.userData.k : -1)
@@ -729,7 +785,6 @@ export default function BookShelf3D({ shelves, onOpen }) {
     engine.current = { enter, back, step, openTop: () => order[0] && onOpenRef.current?.(order[0].p) }
 
     // ============================== loop ==============================
-    const v3 = new THREE.Vector3()
     const frame = () => {
       raf = requestAnimationFrame(frame)
       if (!visible) return
@@ -744,12 +799,15 @@ export default function BookShelf3D({ shelves, onOpen }) {
         c.glow.material.opacity = c.glowV * 0.5 * fadeV
       })
       if (mode === 'stack') books.forEach(place)
-      // keep the section labels under their sections
+      // the label scroll follows the cursor: a little above it, easing after it, and kept on stage
+      cur.x += (ptr.x - cur.x) * 0.2
+      cur.y += (ptr.y - cur.y) * 0.2
       comps.forEach((c, k) => {
         const el = labelRefs.current[k]
         if (!el) return
-        v3.set(CENTERS[k], -0.5, 0.75).project(camera)
-        el.style.transform = `translate(calc(${((v3.x + 1) / 2) * host.clientWidth}px - 50%), ${((1 - v3.y) / 2) * host.clientHeight}px)`
+        const half = el.offsetWidth / 2
+        const x = clamp(cur.x, half + 8, host.clientWidth - half - 8)
+        el.style.transform = `translate(${x}px, ${cur.y}px) translate(-50%, calc(-100% - 30px))`
       })
       renderer.render(scene, camera)
     }
@@ -793,7 +851,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
   }
 
   return (
-    <div className="relative select-none" style={{ height: 'clamp(540px, 80vh, 780px)' }} tabIndex={0} aria-label="Project shelf"
+    <div className="relative select-none" style={{ height: '100svh', minHeight: 640 }} tabIndex={0} aria-label="Project shelf"
       onKeyDown={(ev) => {
         if (ui.mode !== 'stack') return
         if (ev.key === 'ArrowLeft') { ev.preventDefault(); e.current?.step('prev', 1) }
@@ -802,23 +860,38 @@ export default function BookShelf3D({ shelves, onOpen }) {
       }}>
       <style>{`
         @keyframes bk-swipe { 0% { transform: translateX(-26px); opacity: 0 } 18% { opacity: 1 } 82% { opacity: 1 } 100% { transform: translateX(26px); opacity: 0 } }
+        @keyframes bk-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-7px) } }
         @keyframes bk-nudge-l { 0%,100% { transform: translateX(0) } 50% { transform: translateX(-4px) } }
         @keyframes bk-nudge-r { 0%,100% { transform: translateX(0) } 50% { transform: translateX(4px) } }
         @media (prefers-reduced-motion: reduce) { .bk-motion { animation: none !important } }
       `}</style>
       <div ref={mount} className="absolute inset-0" />
 
-      {/* shelf: a label under each section */}
-      {shelves.map((s, k) => (
-        <div key={s.id} ref={(el) => { labelRefs.current[k] = el }} className="pointer-events-none absolute left-0 top-0 text-center"
-          style={{ width: 'min(28vw, 260px)', opacity: ui.mode === 'shelf' ? 1 : 0, transition: 'opacity 0.4s', fontFamily: SANS }}>
-          <p style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', color: SOFT }}>{`0${k + 1}`} · {String(s.items.length).padStart(2, '0')} {s.items.length === 1 ? 'PROJECT' : 'PROJECTS'}</p>
-          <p className="mt-1" style={{ fontSize: 'clamp(15px, 1.6vw, 20px)', fontWeight: 600, letterSpacing: '-0.01em', color: INK, textDecoration: ui.hover === k ? 'underline' : 'none', textUnderlineOffset: 5 }}>{s.title}</p>
-          <p className="mt-1 hidden md:block" style={{ fontSize: 13, color: SOFT }}>{s.items.length ? s.blurb : 'Nothing here yet'}</p>
-        </div>
-      ))}
+      {/* shelf: a label scroll for each section. It only unrolls while that section is hovered, and
+          follows the cursor, floating just above it. The outer box is placed every frame by the
+          3D loop; the inner one bobs and unrolls. */}
+      {shelves.map((s, k) => {
+        const on = ui.mode === 'shelf' && ui.hover === k
+        return (
+          <div key={s.id} ref={(el) => { labelRefs.current[k] = el }} className="pointer-events-none absolute left-0 top-0" aria-hidden={!on}>
+            <div style={{ opacity: on ? 1 : 0, transition: 'opacity 0.35s ease', animation: on ? 'bk-float 3.2s ease-in-out infinite' : 'none' }}>
+              <div style={{ display: 'flex', alignItems: 'stretch', filter: 'drop-shadow(0 14px 14px rgba(60,40,20,0.35))', transform: `scale(${on ? 1 : 0.85})`, transition: 'transform 0.5s cubic-bezier(.2,.9,.3,1.2)' }}>
+                <span style={scrollRod} />
+                <div style={{ maxWidth: on ? 'min(260px, 24vw)' : 0, overflow: 'hidden', transition: 'max-width 0.6s cubic-bezier(.3,.8,.2,1)', background: 'linear-gradient(180deg, #e9d6a8 0%, #f6ecd0 14%, #f6ecd0 86%, #e1cb97 100%)', borderTop: '1px solid rgba(120,84,40,0.35)', borderBottom: '1px solid rgba(120,84,40,0.35)' }}>
+                  <div style={{ width: 'min(260px, 24vw)', padding: '16px 18px 15px', textAlign: 'center', fontFamily: SANS }}>
+                    <p style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: '0.14em', color: '#7b5b34' }}>{`0${k + 1}`} · {String(s.items.length).padStart(2, '0')} {s.items.length === 1 ? 'PROJECT' : 'PROJECTS'}</p>
+                    <p className="mt-1" style={{ fontFamily: 'Georgia, serif', fontSize: 'clamp(16px, 1.55vw, 21px)', fontWeight: 700, color: '#3a2a16', lineHeight: 1.15 }}>{s.title}</p>
+                    <p className="mt-1.5" style={{ fontSize: 12.5, color: '#6b5436' }}>{s.items.length ? s.blurb : 'Nothing here yet'}</p>
+                  </div>
+                </div>
+                <span style={scrollRod} />
+              </div>
+            </div>
+          </div>
+        )
+      })}
       {ui.mode === 'shelf' && (
-        <p className="pointer-events-none absolute left-0 right-0 top-2 text-center" style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: SOFT }}>
+        <p className="pointer-events-none absolute bottom-3 left-0 right-0 text-center" style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: SOFT }}>
           Move to browse · Select a shelf to open
         </p>
       )}
@@ -826,19 +899,19 @@ export default function BookShelf3D({ shelves, onOpen }) {
       {/* stack: back, section name, arrows, caption, swipe guide */}
       {ui.mode === 'stack' && sec && (
         <>
-          <button type="button" onClick={() => e.current?.back()} style={{ ...btn, position: 'absolute', left: 0, top: 0 }}>← All shelves</button>
-          <p className="pointer-events-none absolute right-0 top-2 text-right" style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: SOFT }}>{sec.title}</p>
+          <button type="button" onClick={() => e.current?.back()} style={{ ...btn, position: 'absolute', left: 'clamp(16px, 3vw, 40px)', top: 84 }}>← All shelves</button>
+          <p className="pointer-events-none absolute text-right" style={{ right: 'clamp(16px, 3vw, 40px)', top: 96, fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: SOFT }}>{sec.title}</p>
           {sec.items.length > 1 && (
             <>
-              <button type="button" aria-label="Previous project" onClick={() => e.current?.step('prev', 1)} style={{ ...round, position: 'absolute', left: 0, top: '46%' }}>
+              <button type="button" aria-label="Previous project" onClick={() => e.current?.step('prev', 1)} style={{ ...round, position: 'absolute', left: 'clamp(16px, 3vw, 40px)', top: '46%' }}>
                 <span className="bk-motion" style={{ animation: 'bk-nudge-l 1.6s ease-in-out infinite' }}>←</span>
               </button>
-              <button type="button" aria-label="Next project" onClick={() => e.current?.step('next', -1)} style={{ ...round, position: 'absolute', right: 0, top: '46%' }}>
+              <button type="button" aria-label="Next project" onClick={() => e.current?.step('next', -1)} style={{ ...round, position: 'absolute', right: 'clamp(16px, 3vw, 40px)', top: '46%' }}>
                 <span className="bk-motion" style={{ animation: 'bk-nudge-r 1.6s ease-in-out infinite' }}>→</span>
               </button>
             </>
           )}
-          <div className="absolute bottom-0 left-0 right-0 flex flex-col items-center gap-4 text-center" style={{ fontFamily: SANS }} aria-live="polite">
+          <div className="absolute bottom-6 left-0 right-0 flex flex-col items-center gap-4 text-center" style={{ fontFamily: SANS }} aria-live="polite">
             {current && (
               <div>
                 <p style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', color: SOFT }}>{String(ui.top + 1).padStart(2, '0')} / {String(sec.items.length).padStart(2, '0')}{current.tags?.length ? ` · ${current.tags.slice(0, 2).join(' · ').toUpperCase()}` : ''}</p>
