@@ -28,6 +28,45 @@ const INK = '#1f1d1a'
 const SOFT = '#6b665f'
 const PAPER = '#f8f6f0'
 // the wooden roller at each end of a label scroll
+// Bento: every project of the section at once. Eight tiles tile a 4 x 4 block exactly, then it repeats.
+const BENTO = [[2, 2], [1, 1], [1, 2], [1, 1], [1, 2], [2, 2], [1, 1], [1, 1]]
+function Bento({ items, onOpen }) {
+  return (
+    <div className="absolute inset-0 overflow-y-auto" style={{ padding: '150px clamp(16px, 3vw, 40px) 56px', WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, transparent 118px, #000 146px)', maskImage: 'linear-gradient(to bottom, transparent 0, transparent 118px, #000 146px)', scrollbarWidth: 'thin' }}>
+      <style>{`
+        @keyframes bk-tile-in { from { opacity: 0; transform: translateY(18px) scale(0.98) } to { opacity: 1; transform: none } }
+        .bk-tile img { transition: transform 0.7s cubic-bezier(.2,.7,.2,1) }
+        .bk-tile:hover img, .bk-tile:focus-visible img { transform: scale(1.06) }
+        .bk-tile .bk-open { opacity: 0; transform: translateY(4px); transition: opacity 0.3s, transform 0.3s }
+        .bk-tile:hover .bk-open, .bk-tile:focus-visible .bk-open { opacity: 1; transform: none }
+        @media (prefers-reduced-motion: reduce) { .bk-tile { animation: none !important } .bk-tile img { transition: none } }
+      `}</style>
+      <div className="mx-auto grid w-full max-w-[1500px] grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" style={{ gridAutoRows: 'clamp(120px, 14vw, 190px)', gridAutoFlow: 'row dense' }}>
+        {items.map((pr, i) => {
+          const [cs, rs] = BENTO[i % BENTO.length]
+          const leather = LEATHERS[i % LEATHERS.length]
+          return (
+            <button key={`${pr.title}-${i}`} type="button" onClick={() => onOpen(pr)} aria-label={`Open ${pr.title}`} className="bk-tile group relative block overflow-hidden text-left"
+              style={{ gridColumn: `span ${Math.min(cs, 2)}`, gridRow: `span ${rs}`, background: leather, border: '1px solid rgba(31,29,26,0.18)', boxShadow: '0 10px 24px -14px rgba(40,28,12,0.5)', cursor: 'pointer', animation: `bk-tile-in 0.55s cubic-bezier(.2,.8,.2,1) ${Math.min(i * 35, 500)}ms both` }}>
+              {pr.image
+                ? <img src={pr.image} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+                : <span className="absolute inset-0 grid place-items-center p-4 text-center" style={{ fontFamily: 'Georgia, serif', fontWeight: 700, fontSize: 'clamp(16px, 1.6vw, 24px)', color: '#f3e6c4' }}>{pr.title}</span>}
+              <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-2/5" style={{ background: 'linear-gradient(to top, rgba(20,16,10,0.72), transparent)' }} />
+              <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3 md:p-4" style={{ fontFamily: SANS, color: '#fbf7ec' }}>
+                <span className="min-w-0">
+                  <span className="block" style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: '0.14em', opacity: 0.8 }}>{String(i + 1).padStart(2, '0')}</span>
+                  <span className="block truncate" style={{ fontSize: 'clamp(14px, 1.3vw, 18px)', fontWeight: 600, letterSpacing: '-0.01em' }}>{pr.title}</span>
+                </span>
+                <span className="bk-open shrink-0" style={{ fontSize: 13, fontWeight: 500 }}>Open ↗</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 const scrollRod = {
   width: 15, flex: 'none', borderRadius: 8, margin: '-5px 0',
   background: 'linear-gradient(90deg, #6a4521 0%, #c8955a 38%, #e6bb82 52%, #8a5a2b 100%)',
@@ -39,7 +78,7 @@ const BW = 4.4 // booklet width (landscape)
 const BD = 3.1 // depth
 const BT = 0.15 // thickness
 const SHOWN = 7 // booklets visible in the stack; deeper ones wait underneath
-const MAX_COVERS = 8 // covers are drawn for this many booklets from the top, no more
+const MAX_COVERS = 5 // covers are drawn for this many booklets from the top, no more
 
 const seeded = (seed) => () => {
   seed |= 0; seed = (seed + 0x6D2B79F5) | 0
@@ -291,13 +330,14 @@ export default function BookShelf3D({ shelves, onOpen }) {
   const mount = useRef(null)
   const labelRefs = useRef([])
   const engine = useRef(null)
-  const [ui, setUi] = useState({ mode: 'shelf', section: null, hover: null, top: 0, swiped: false, failed: false })
+  const [ui, setUi] = useState({ layout: 'stack', mode: 'shelf', section: null, hover: null, top: 0, swiped: false, transitioning: false, failed: false })
 
   const onOpenRef = useRef(onOpen)
   useEffect(() => { onOpenRef.current = onOpen }, [onOpen])
 
   useEffect(() => {
     const host = mount.current
+    const wheelSurface = host.parentElement
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const speed = reduce ? 40 : 1
     let renderer
@@ -307,9 +347,12 @@ export default function BookShelf3D({ shelves, onOpen }) {
       setUi((u) => ({ ...u, failed: true }))
       return undefined
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    // 1.5 is indistinguishable from 2 for soft, painted surfaces but draws 44% fewer pixels; the
+    // loop below drops to 1 on its own if the machine cannot keep up.
+    let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5)
+    renderer.setPixelRatio(pixelRatio)
     renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.shadowMap.type = THREE.PCFShadowMap
     const dom = renderer.domElement
     dom.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;outline:none'
     host.appendChild(dom)
@@ -320,17 +363,14 @@ export default function BookShelf3D({ shelves, onOpen }) {
     const sun = new THREE.DirectionalLight(0xfff0d8, 2)
     sun.position.set(-4, 8, 13)
     sun.castShadow = true
-    sun.shadow.mapSize.set(2048, 2048)
-    Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 8, bottom: -8, near: 1, far: 30 })
+    sun.shadow.mapSize.set(1024, 1024)
+    Object.assign(sun.shadow.camera, { left: -8.5, right: 8.5, top: 7.5, bottom: -7.5, near: 1, far: 30 })
     sun.shadow.radius = 5
     sun.shadow.bias = -0.0004
     scene.add(sun)
     const fill = new THREE.DirectionalLight(0xd8e4ff, 0.45)
     fill.position.set(7, 4, 8)
     scene.add(fill)
-    const warmBounce = new THREE.PointLight(0xffc777, 0.22, 22)
-    warmBounce.position.set(-6, 3.8, 4)
-    scene.add(warmBounce)
 
     const pages = pagesTexture()
     const wood = woodTexture()
@@ -429,6 +469,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
       const hit = new THREE.Mesh(new THREE.BoxGeometry(CW, IH, DEPTH), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }))
       hit.position.set(CENTERS[k], IH / 2, 0)
       hit.userData.k = k
+      hit.layers.set(1) // raycast only: the camera (layer 0) never draws it
       shelf.add(hit)
       keep(hit.geometry); keep(hit.material)
 
@@ -491,7 +532,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
       const c = canvasOf(1024, 726)
       const tex = new THREE.CanvasTexture(c)
       tex.colorSpace = THREE.SRGBColorSpace
-      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+      tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
       b.tex = tex
       drawCover(c, b.p, b.i, books.length, b.kind, null)
       b.mats[2] = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, metalness: 0.015 })
@@ -500,6 +541,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
         if (!img || b.dead) return
         drawCover(c, b.p, b.i, books.length, b.kind, img)
         tex.needsUpdate = true
+        wake(300) // a cover image arrived: draw it
       })
     }
     const ensureCovers = () => order.slice(0, MAX_COVERS).forEach(makeCover)
@@ -561,11 +603,30 @@ export default function BookShelf3D({ shelves, onOpen }) {
     let hoverBook = null
     let visible = true
     let raf = 0
+    let awakeUntil = 0
+    let disposed = false
+    let lastT = 0
+    let frameAvg = 16
+    let labelHalf = 140
+    // The scene is drawn only while something is moving. `wake` keeps the loop alive for `ms`.
+    const wake = (ms = 1000) => {
+      if (disposed) return
+      awakeUntil = Math.max(awakeUntil, performance.now() + ms)
+      if (!raf) raf = requestAnimationFrame(frame)
+    }
+    let wheelTimer = 0
+    let wheelLock = false // one scroll gesture = one book, however long a trackpad coasts
+    let lastMag = 0
+    let lastStepAt = 0
+    let pendingWheel = 0 // a scroll that arrived mid-flip: played once, right after it
+    let bentoOn = false // the bento view is showing, so the 3D scene sleeps
+    let paused = false
     const view = { x: 0, y: 0 }
     const ptr = { x: 0, y: 0 } // the cursor, in pixels inside the stage
     const cur = { x: 0, y: 0 } // where the label scroll is, easing after the cursor
     const viewTarget = { x: 0, y: 0 }
     const ray = new THREE.Raycaster()
+    ray.layers.enable(1)
     const ndc = new THREE.Vector2()
 
     const resize = () => {
@@ -574,7 +635,9 @@ export default function BookShelf3D({ shelves, onOpen }) {
       renderer.setSize(w, h, false)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
+      labelHalf = (Math.min(260, w * 0.24) + 30) / 2
       if (!busy) Object.assign(cam, mode === 'shelf' ? shelfPose() : stackPose())
+      wake(400)
     }
 
     let fadeV = 1
@@ -587,6 +650,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
 
     const setHover = (k) => {
       if (k === hoverK) return
+      wake(800)
       if (hoverK < 0) { cur.x = ptr.x; cur.y = ptr.y } // a fresh scroll starts at the cursor
       hoverK = k
       comps.forEach((c) => {
@@ -599,14 +663,13 @@ export default function BookShelf3D({ shelves, onOpen }) {
     }
     const setBookPeek = (book, value) => {
       if (!book) return
+      wake(600)
       if (reduce) gsap.set(book, { peek: value })
       else gsap.to(book, { peek: value, duration: value ? 0.3 : 0.22, ease: 'power3.out' })
     }
 
-    // Opening and closing a section is one continuous move, never a cut: the pile of booklets
-    // is lifted out of the section's lower row (small, where the flat pile sits), and grows and
-    // travels to the middle of the stage while the camera swings from the front of the shelf to
-    // above the pile, and the shelf fades out underneath it as it goes. Closing plays it backwards.
+    // The case clears upward first; then the books drop into a full-size stack on the stage.
+    // Closing lifts the stack away before the case lowers back into place.
     let activeK = 0
     const pileSpot = (k) => ({ x: CENTERS[k] + CW / 2 - 0.85, y: 0.12, z: 0.45 })
     const stackGroundOpacity = stackGround.material.opacity
@@ -615,31 +678,45 @@ export default function BookShelf3D({ shelves, onOpen }) {
       const sec = shelves[k]
       if (mode !== 'shelf' || busy || !sec?.items.length) return
       busy = true
+      wake(1500)
       mode = 'stack'
       activeK = k
+      setLayout('stack')
       viewTarget.x = 0; viewTarget.y = 0
       setHover(-1)
       buildStack(sec)
-      stack.visible = true
-      stackGround.visible = true
-      stackGround.material.opacity = 0
-      dom.style.cursor = 'grab'
-      const from = pileSpot(k)
-      stack.position.set(from.x, from.y, from.z)
-      stack.scale.setScalar(0.26)
-      books.forEach(place)
-      setUi((u) => ({ ...u, mode: 'stack', section: k, top: 0, hover: null }))
-      const tl = gsap.timeline({ onComplete: () => { busy = false } })
+      setUi((u) => ({ ...u, transitioning: true, hover: null, layout: 'stack' }))
+      dom.style.cursor = 'default'
+      const tl = gsap.timeline({ onComplete: () => {
+        busy = false
+        setUi((u) => ({ ...u, transitioning: false }))
+        drainWheel()
+      } })
       tl.timeScale(speed)
-      tl.to(cam, { ...stackPose(), duration: 1.6, ease: 'power2.inOut' }, 0)
-      tl.to(stack.position, { x: 0, y: 0, z: 0, duration: 1.5, ease: 'power2.inOut' }, 0.05)
-      tl.to(stack.scale, { x: 1, y: 1, z: 1, duration: 1.5, ease: 'power2.inOut' }, 0.05)
-      const f = { v: 1 }
-      tl.to(f, { v: 0, duration: 1.0, ease: 'power1.inOut', onUpdate: () => setShelfFade(f.v) }, 0.4)
-      tl.to(stackGround.material, { opacity: stackGroundOpacity, duration: 0.8, ease: 'power1.out' }, 0.9)
-      // the booklets settle into a neat pile as they arrive
-      books.slice(0, SHOWN).forEach((bk, j) => {
-        tl.fromTo(bk, { lift: 0.9 + j * 0.25 }, { lift: 0, duration: 0.7, ease: 'power2.out' }, 0.7 + j * 0.05)
+      // Clear the shelf upward first. Only after it leaves the scene do the project books appear.
+      tl.to(shelf.position, { y: 8, duration: 0.72, ease: 'power2.in' }, 0)
+      tl.add(() => {
+        shelf.visible = false
+        ground.visible = false
+        setShelfFade(0)
+        shelf.position.y = 0
+        stack.position.set(0, 0, 0)
+        stack.scale.setScalar(1)
+        stack.visible = true
+        stackGround.visible = true
+        stackGround.material.opacity = 0
+        books.forEach((b) => { b.lift = 6; place(b) })
+        setUi((u) => ({ ...u, mode: 'stack', section: k, top: 0, hover: null, swiped: false, transitioning: true }))
+        dom.style.cursor = 'grab'
+      }, 0.74)
+      tl.to(cam, { ...stackPose(), duration: 0.95, ease: 'power3.inOut' }, 0.74)
+      tl.to(stackGround.material, { opacity: stackGroundOpacity, duration: 0.85, ease: 'power1.out' }, 0.84)
+      // Drop the books bottom-up, with a restrained rebound at each landing.
+      books.slice(0, SHOWN).reverse().forEach((book, j) => {
+        const at = 0.84 + j * 0.11
+        tl.to(book, { lift: 0, duration: 0.38, ease: 'power2.in' }, at)
+        tl.to(book, { lift: 0.075, duration: 0.08, ease: 'power1.out' }, at + 0.38)
+        tl.to(book, { lift: 0, duration: 0.16, ease: 'power2.inOut' }, at + 0.46)
       })
       sfx.open()
     }
@@ -647,6 +724,11 @@ export default function BookShelf3D({ shelves, onOpen }) {
     const back = () => {
       if (mode !== 'stack' || busy) return
       busy = true
+      wake(1500)
+      mode = 'closing'
+      window.clearTimeout(wheelTimer)
+      wheelTimer = 0; wheelLock = false; pendingWheel = 0
+      setUi((u) => ({ ...u, transitioning: true }))
       const to = pileSpot(activeK)
       const tl = gsap.timeline({
         onComplete: () => {
@@ -654,46 +736,97 @@ export default function BookShelf3D({ shelves, onOpen }) {
           stack.position.set(0, 0, 0); stack.scale.setScalar(1)
           stackGround.material.opacity = stackGroundOpacity
           mode = 'shelf'; dom.style.cursor = 'default'; busy = false
+          setUi((u) => ({ ...u, mode: 'shelf', section: null, hover: null, transitioning: false, layout: 'stack' }))
         },
       })
       tl.timeScale(speed)
-      tl.add(() => { shelf.visible = true; ground.visible = true; setShelfFade(0.0001) }, 0)
+      // Lift the pile out first, then let the bookcase return and catch it on its small book stack.
+      order.slice(0, SHOWN).forEach((b, j) => tl.to(b, { lift: 6, duration: 0.34, ease: 'power2.out' }, j * 0.045))
+      tl.add(() => {
+        stackGround.visible = false
+        shelf.position.y = 8
+        shelf.visible = true
+        ground.visible = true
+        setShelfFade(0)
+        shelf.visible = true
+        ground.visible = true
+      }, 0.64)
       const f = { v: 0 }
-      tl.to(f, { v: 1, duration: 1.0, ease: 'power1.inOut', onUpdate: () => setShelfFade(f.v) }, 0.1)
+      tl.to(f, { v: 1, duration: 0.8, ease: 'power1.inOut', onUpdate: () => setShelfFade(f.v) }, 0.64)
       tl.to(stackGround.material, { opacity: 0, duration: 0.5 }, 0)
-      tl.to(cam, { ...shelfPose(), duration: 1.5, ease: 'power2.inOut' }, 0)
-      tl.to(stack.position, { x: to.x, y: to.y, z: to.z, duration: 1.4, ease: 'power2.inOut' }, 0.1)
-      tl.to(stack.scale, { x: 0.26, y: 0.26, z: 0.26, duration: 1.4, ease: 'power2.inOut' }, 0.1)
-      setUi((u) => ({ ...u, mode: 'shelf', section: null }))
+      tl.to(shelf.position, { y: 0, duration: 0.72, ease: 'power2.out' }, 0.64)
+      tl.to(cam, { ...shelfPose(), duration: 0.95, ease: 'power3.inOut' }, 0.64)
+      tl.to(stack.position, { x: to.x, y: to.y, z: to.z, duration: 1.15, ease: 'power2.inOut' }, 0.64)
+      tl.to(stack.scale, { x: 0.26, y: 0.26, z: 0.26, duration: 1.15, ease: 'power2.inOut' }, 0.64)
+      order.slice(0, SHOWN).forEach((b, j) => tl.to(b, { lift: 0, duration: 0.52, ease: 'power2.in' }, 0.64 + j * 0.025))
     }
 
-    // Flip through the stack. 'next': the top booklet slides off to one side and goes under the
-    // pile while the rest rise a level. 'prev': the bottom one comes in from the side and lands
-    // on top while the rest sink a level. `side` is -1 (left) or 1 (right): where it moves.
+    // Flip through the stack, one book per call. 'next': the top booklet slides off to one side and
+    // goes under the pile while the rest rise a level. 'prev': the bottom one comes in from the
+    // side and lands on top while the rest sink a level. `side` is -1 (left) or 1 (right).
+    // Kept short (about 0.7 s) so the flip answers the hand instead of trailing behind it.
     const step = (dir, side = dir === 'next' ? -1 : 1) => {
-      if (mode !== 'stack' || busy || order.length < 2) return
+      if (mode !== 'stack' || bentoOn || busy || order.length < 2) return
       busy = true
+      wake(1200)
+      setBookPeek(hoverBook, 0)
+      hoverBook = null
       const n = order.length
-      const tl = gsap.timeline({ onComplete: () => { busy = false } })
+      const tl = gsap.timeline({ onComplete: () => {
+        busy = false
+        setUi((u) => ({ ...u, top: books.indexOf(order[0]), swiped: true }))
+        drainWheel()
+      } })
       tl.timeScale(speed)
       if (dir === 'next') {
         const t = order[0]
         order.push(order.shift())
-        tl.to(t, { off: side * 5.4, lift: 0.7, rot: -side * 0.3, duration: 0.32, ease: 'power2.out' }, 0)
-        tl.to(t, { slot: n - 1, duration: 0.6, ease: 'power2.inOut' }, 0.2)
-        tl.to(t, { off: 0, lift: 0, rot: 0, duration: 0.45, ease: 'power2.inOut' }, 0.62)
-        order.slice(0, n - 1).forEach((b, j) => tl.to(b, { slot: j, duration: 0.5, ease: 'power2.inOut' }, 0.16))
+        tl.to(t, { off: side * 5, lift: 0.5, rot: -side * 0.2, duration: 0.24, ease: 'power2.out' }, 0)
+        tl.to(t, { slot: n - 1, lift: 0.05, duration: 0.3, ease: 'power2.inOut' }, 0.14)
+        tl.to(t, { off: 0, rot: 0, duration: 0.3, ease: 'power3.out' }, 0.36)
+        tl.to(t, { lift: 0.09, duration: 0.06, ease: 'power1.out' }, 0.62)
+        tl.to(t, { lift: 0, duration: 0.1, ease: 'power2.inOut' }, 0.68)
+        order.slice(0, n - 1).forEach((bk, j) => tl.to(bk, { slot: j, duration: 0.4, ease: 'power2.inOut' }, 0.08))
       } else {
         const t = order[n - 1]
         order.unshift(order.pop())
-        gsap.set(t, { slot: -1.6, off: -side * 5.4, lift: 0.7, rot: -side * 0.3 })
-        tl.to(t, { off: 0, rot: 0, duration: 0.45, ease: 'power2.out' }, 0.1)
-        tl.to(t, { slot: 0, lift: 0, duration: 0.38, ease: 'power2.in' }, 0.4)
-        order.slice(1).forEach((b, j) => tl.to(b, { slot: j + 1, duration: 0.5, ease: 'power2.inOut' }, 0.05))
+        gsap.set(t, { slot: -0.95, off: -side * 5, lift: 0.42, rot: -side * 0.18 })
+        tl.to(t, { slot: 0, off: 0, lift: 0.05, rot: 0, duration: 0.4, ease: 'power3.out' }, 0.03)
+        tl.to(t, { lift: 0.09, duration: 0.06, ease: 'power1.out' }, 0.43)
+        tl.to(t, { lift: 0, duration: 0.1, ease: 'power2.inOut' }, 0.49)
+        order.slice(1).forEach((bk, j) => tl.to(bk, { slot: j + 1, duration: 0.4, ease: 'power2.inOut' }, 0.03))
       }
       ensureCovers()
       sfx.tick()
-      setUi((u) => ({ ...u, top: books.indexOf(order[0]), swiped: true }))
+    }
+
+    // A scroll that landed during a flip is remembered (just one) and played when it ends.
+    function drainWheel() {
+      if (mode !== 'stack' || bentoOn || busy || !pendingWheel) return
+      const dir = pendingWheel
+      pendingWheel = 0
+      step(dir > 0 ? 'next' : 'prev', dir > 0 ? -1 : 1)
+    }
+
+    // One scroll gesture moves exactly one book. A mouse wheel notch, or a whole trackpad swipe with
+    // its coasting tail, counts once; the gesture ends when the wheel has been quiet for a moment.
+    // A clearly stronger push while coasting is taken as a new gesture.
+    const onWheel = (e) => {
+      if (mode !== 'stack' || bentoOn || order.length < 2 || e.ctrlKey) return
+      e.preventDefault()
+      const raw = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
+      const mag = Math.abs(raw)
+      const now = performance.now()
+      window.clearTimeout(wheelTimer)
+      wheelTimer = window.setTimeout(() => { wheelLock = false; lastMag = 0 }, 130)
+      const fresh = wheelLock && mag >= 40 && mag > lastMag * 1.7 && now - lastStepAt > 260
+      lastMag = mag
+      if (mag < 3 || (wheelLock && !fresh)) return
+      wheelLock = true
+      lastStepAt = now
+      const dir = raw > 0 ? 1 : -1
+      if (busy) { pendingWheel = dir; return }
+      step(dir > 0 ? 'next' : 'prev', dir > 0 ? -1 : 1)
     }
 
     // pointer: hover a shelf section; click it; in the stack, drag to flip, click the top to open
@@ -703,6 +836,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
     }
     const onMove = (e) => {
+      wake(700)
       if (mode === 'shelf' && !busy) {
         const box = dom.getBoundingClientRect()
         ptr.x = e.clientX - box.left; ptr.y = e.clientY - box.top
@@ -739,6 +873,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
       }
     }
     const onDown = (e) => {
+      wake(700)
       if (mode === 'shelf') {
         toNdc(e)
         ray.setFromCamera(ndc, camera)
@@ -752,6 +887,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
     }
     const onUp = () => {
       if (!drag) return
+      wake(900)
       const d = drag
       drag = null
       dom.style.cursor = 'grab'
@@ -781,13 +917,49 @@ export default function BookShelf3D({ shelves, onOpen }) {
     dom.addEventListener('pointerup', onUp)
     dom.addEventListener('pointercancel', onUp)
     dom.addEventListener('pointerleave', onLeave)
+    wheelSurface.addEventListener('wheel', onWheel, { passive: false })
 
-    engine.current = { enter, back, step, openTop: () => order[0] && onOpenRef.current?.(order[0].p) }
+    // Stack <-> bento. In bento the canvas fades out and stops drawing entirely.
+    const setLayout = (v) => {
+      if (v === 'bento') {
+        bentoOn = true
+        drag = null
+        setBookPeek(hoverBook, 0)
+        hoverBook = null
+        dom.style.transition = 'opacity 0.35s ease'
+        dom.style.opacity = '0'
+        dom.style.pointerEvents = 'none'
+        wake(450)
+        window.setTimeout(() => { if (bentoOn) paused = true }, 420)
+      } else {
+        bentoOn = false
+        paused = false
+        dom.style.transition = 'opacity 0.35s ease'
+        dom.style.opacity = '1'
+        dom.style.pointerEvents = 'auto'
+        wake(600)
+      }
+    }
+
+    engine.current = { enter, back, step, setLayout, openTop: () => order[0] && onOpenRef.current?.(order[0].p) }
 
     // ============================== loop ==============================
-    const frame = () => {
-      raf = requestAnimationFrame(frame)
-      if (!visible) return
+    function frame() {
+      raf = 0
+      if (!visible || disposed || paused) { lastT = 0; return }
+      const now = performance.now()
+      if (busy) awakeUntil = Math.max(awakeUntil, now + 250) // a transition: keep going until it has settled
+      // If frames are taking far too long, trade resolution for smoothness (once, never back up).
+      if (lastT && now - lastT < 60) {
+        frameAvg = frameAvg * 0.92 + (now - lastT) * 0.08
+        if (frameAvg > 30 && pixelRatio > 1) {
+          pixelRatio = 1
+          renderer.setPixelRatio(1)
+          renderer.setSize(host.clientWidth, host.clientHeight, false)
+          frameAvg = 16
+        }
+      }
+      lastT = now
       view.x += (viewTarget.x - view.x) * 0.035
       view.y += (viewTarget.y - view.y) * 0.035
       const shelfView = mode === 'shelf'
@@ -797,30 +969,34 @@ export default function BookShelf3D({ shelves, onOpen }) {
         c.g.position.z = c.lift * 0.32
         c.g.position.y = c.lift * 0.04
         c.glow.material.opacity = c.glowV * 0.5 * fadeV
+        c.glow.visible = c.glowV > 0.004 // a fully clear plane costs a draw for nothing
       })
-      if (mode === 'stack') books.forEach(place)
-      // the label scroll follows the cursor: a little above it, easing after it, and kept on stage
+      if (mode === 'stack' || mode === 'closing') books.forEach(place)
+      // the label scroll follows the cursor: a little above it, easing after it, and kept on stage.
+      // Only the hovered one moves, and its width is known, so nothing is measured per frame.
       cur.x += (ptr.x - cur.x) * 0.2
       cur.y += (ptr.y - cur.y) * 0.2
-      comps.forEach((c, k) => {
-        const el = labelRefs.current[k]
-        if (!el) return
-        const half = el.offsetWidth / 2
-        const x = clamp(cur.x, half + 8, host.clientWidth - half - 8)
+      const el = hoverK >= 0 ? labelRefs.current[hoverK] : null
+      if (el) {
+        const x = clamp(cur.x, labelHalf + 8, host.clientWidth - labelHalf - 8)
         el.style.transform = `translate(${x}px, ${cur.y}px) translate(-50%, calc(-100% - 30px))`
-      })
+      }
       renderer.render(scene, camera)
+      const following = el && (Math.abs(ptr.x - cur.x) > 0.4 || Math.abs(ptr.y - cur.y) > 0.4)
+      if (now < awakeUntil || drag || following) raf = requestAnimationFrame(frame)
+      else lastT = 0
     }
 
     const ro = new ResizeObserver(resize)
     ro.observe(host)
-    const io = new IntersectionObserver(([en]) => { visible = en.isIntersecting }, { rootMargin: '120px' })
+    const io = new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible) wake(600) }, { rootMargin: '120px' })
     io.observe(host)
     resize()
     setShelfFade(1)
-    frame()
+    wake(1500)
 
     return () => {
+      disposed = true
       cancelAnimationFrame(raf)
       ro.disconnect(); io.disconnect()
       dom.removeEventListener('pointermove', onMove)
@@ -828,6 +1004,8 @@ export default function BookShelf3D({ shelves, onOpen }) {
       dom.removeEventListener('pointerup', onUp)
       dom.removeEventListener('pointercancel', onUp)
       dom.removeEventListener('pointerleave', onLeave)
+      wheelSurface.removeEventListener('wheel', onWheel)
+      window.clearTimeout(wheelTimer)
       gsap.killTweensOf(cam)
       gsap.killTweensOf(comps)
       gsap.killTweensOf(books)
@@ -846,6 +1024,21 @@ export default function BookShelf3D({ shelves, onOpen }) {
   const btn = { fontFamily: SANS, fontSize: 14, fontWeight: 500, color: INK, background: 'rgba(248,246,240,0.9)', border: `1px solid ${INK}`, padding: '8px 16px', cursor: 'pointer' }
   const round = { width: 44, height: 44, borderRadius: 22, background: 'rgba(248,246,240,0.92)', border: `1px solid ${INK}`, color: INK, cursor: 'pointer', display: 'grid', placeItems: 'center' }
 
+  const pick = (v) => {
+    if (v === ui.layout) return
+    sfx.click()
+    setUi((u) => ({ ...u, layout: v }))
+    e.current?.setLayout(v)
+  }
+  // From the bento view, bring the 3D stack back first so the books can go back onto the shelf.
+  const goBack = () => {
+    if (ui.layout === 'bento') {
+      setUi((u) => ({ ...u, layout: 'stack' }))
+      e.current?.setLayout('stack')
+      window.setTimeout(() => e.current?.back(), 380)
+    } else e.current?.back()
+  }
+
   if (ui.failed) {
     return <p style={{ fontFamily: SANS, color: SOFT }}>The 3D shelf needs WebGL, which this browser has turned off.</p>
   }
@@ -853,10 +1046,11 @@ export default function BookShelf3D({ shelves, onOpen }) {
   return (
     <div className="relative select-none" style={{ height: '100svh', minHeight: 640 }} tabIndex={0} aria-label="Project shelf"
       onKeyDown={(ev) => {
-        if (ui.mode !== 'stack') return
+        if (ui.mode !== 'stack' || ui.transitioning) return
+        if (ev.key === 'Escape') { goBack(); return }
+        if (ui.layout === 'bento') return
         if (ev.key === 'ArrowLeft') { ev.preventDefault(); e.current?.step('prev', 1) }
         if (ev.key === 'ArrowRight') { ev.preventDefault(); e.current?.step('next', -1) }
-        if (ev.key === 'Escape') e.current?.back()
       }}>
       <style>{`
         @keyframes bk-swipe { 0% { transform: translateX(-26px); opacity: 0 } 18% { opacity: 1 } 82% { opacity: 1 } 100% { transform: translateX(26px); opacity: 0 } }
@@ -871,7 +1065,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
           follows the cursor, floating just above it. The outer box is placed every frame by the
           3D loop; the inner one bobs and unrolls. */}
       {shelves.map((s, k) => {
-        const on = ui.mode === 'shelf' && ui.hover === k
+        const on = ui.mode === 'shelf' && !ui.transitioning && ui.hover === k
         return (
           <div key={s.id} ref={(el) => { labelRefs.current[k] = el }} className="pointer-events-none absolute left-0 top-0" aria-hidden={!on}>
             <div style={{ opacity: on ? 1 : 0, transition: 'opacity 0.35s ease', animation: on ? 'bk-float 3.2s ease-in-out infinite' : 'none' }}>
@@ -890,18 +1084,33 @@ export default function BookShelf3D({ shelves, onOpen }) {
           </div>
         )
       })}
-      {ui.mode === 'shelf' && (
+      {ui.mode === 'shelf' && !ui.transitioning && (
         <p className="pointer-events-none absolute bottom-3 left-0 right-0 text-center" style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: SOFT }}>
           Move to browse · Select a shelf to open
         </p>
       )}
 
+      {ui.mode === 'stack' && !ui.transitioning && sec && ui.layout === 'bento' && (
+        <Bento key={sec.id} items={sec.items} onOpen={(pr) => { sfx.click(); onOpen?.(pr) }} />
+      )}
+
       {/* stack: back, section name, arrows, caption, swipe guide */}
-      {ui.mode === 'stack' && sec && (
+      {ui.mode === 'stack' && !ui.transitioning && sec && (
         <>
-          <button type="button" onClick={() => e.current?.back()} style={{ ...btn, position: 'absolute', left: 'clamp(16px, 3vw, 40px)', top: 84 }}>← All shelves</button>
+          <button type="button" onClick={goBack} style={{ ...btn, position: 'absolute', left: 'clamp(16px, 3vw, 40px)', top: 84 }}>← Go back to library</button>
+          <div role="group" aria-label="View" className="absolute flex" style={{ left: '50%', top: 84, transform: 'translateX(-50%)', border: `1px solid ${INK}`, background: 'rgba(248,246,240,0.92)', fontFamily: SANS }}>
+            {[['stack', 'Stack', <path key="s" d="M3 6.5 8 4l5 2.5L8 9 3 6.5Zm0 3L8 12l5-2.5M3 8l5 2.5L13 8" />], ['bento', 'Bento', <path key="b" d="M2.5 2.5h6v6h-6zM10.5 2.5h3v3h-3zM10.5 7.5h3v6h-3zM2.5 10.5h6v3h-6z" />]].map(([v, label, icon]) => {
+              const on = ui.layout === v
+              return (
+                <button key={v} type="button" aria-pressed={on} onClick={() => pick(v)} className="flex items-center gap-2"
+                  style={{ padding: '8px 14px', fontSize: 14, fontWeight: 500, cursor: 'pointer', color: on ? PAPER : INK, background: on ? INK : 'transparent', transition: 'background 0.25s, color 0.25s' }}>
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">{icon}</svg>{label}
+                </button>
+              )
+            })}
+          </div>
           <p className="pointer-events-none absolute text-right" style={{ right: 'clamp(16px, 3vw, 40px)', top: 96, fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: SOFT }}>{sec.title}</p>
-          {sec.items.length > 1 && (
+          {ui.layout === 'stack' && sec.items.length > 1 && (
             <>
               <button type="button" aria-label="Previous project" onClick={() => e.current?.step('prev', 1)} style={{ ...round, position: 'absolute', left: 'clamp(16px, 3vw, 40px)', top: '46%' }}>
                 <span className="bk-motion" style={{ animation: 'bk-nudge-l 1.6s ease-in-out infinite' }}>←</span>
@@ -911,6 +1120,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
               </button>
             </>
           )}
+          {ui.layout === 'stack' && (
           <div className="absolute bottom-6 left-0 right-0 flex flex-col items-center gap-4 text-center" style={{ fontFamily: SANS }} aria-live="polite">
             {current && (
               <div>
@@ -927,10 +1137,11 @@ export default function BookShelf3D({ shelves, onOpen }) {
                   <i className="bk-motion" style={{ position: 'absolute', left: '50%', top: 2, marginLeft: -8, width: 16, height: 16, borderRadius: 8, background: INK, animation: 'bk-swipe 1.9s ease-in-out infinite' }} />
                 </span>
                 <span aria-hidden="true" style={{ color: SOFT }}>›</span>
-                <span style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK }}>Swipe, drag, or use arrow keys</span>
+                <span style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK }}>Scroll, swipe, drag, or use arrow keys</span>
               </div>
             )}
           </div>
+          )}
         </>
       )}
     </div>
