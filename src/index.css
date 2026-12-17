@@ -2,4 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body { margin: 0; background: #f1f0ea; }
+html { scroll-behavior: smooth; }
+/* the colour lives on <html> only: a <body> background would paint over the fixed paper layer */
+html { background: #f1f0ea; }
+body { margin: 0; font-family: 'Söhne', 'Helvetica Neue', Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

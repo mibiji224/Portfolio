@@ -264,3 +264,35 @@ Because the people and causes worth giving to will be better served by someone w
 Give generously, but live for yourself as well.`,
     },
 ]
+
+// Same shape as the `projects` table, taken from supabase/seed.sql (the two "Coming Soon"
+// placeholders are left out). Shown when the database has no rows or can't be reached.
+export const FALLBACK_PROJECTS = [
+    {
+        id: 'bitetrack', title: 'BiteTrack', category: 'development',
+        description: 'Bitetrack is a modern nutrition tracker developed with a clean UI. Users can record meals, monitor calories and macros, and view personalized progress analytics.',
+        tech_stack: ['PHP', 'TailwindCSS', 'JavaScript', 'MySQL', 'HTML', 'CSS', 'InfinityFree'],
+        images: [{ src: '/img-bitetrack/01.jpg' }],
+        demo_url: 'https://bitetrack.page.gd/', github_url: 'https://github.com/mibiji224/BiteTrack',
+    },
+    {
+        id: 'personal-portfolio', title: 'Personal Portfolio', category: 'development',
+        description: 'A responsive Single Page Application (SPA) designed to showcase my multidisciplinary work. Features include interactive modals, optimized image loading, and a custom dark aesthetic.',
+        tech_stack: ['React', 'TailwindCSS', 'Vite', 'Node.js', 'JavaScript', 'Vercel'],
+        images: [{ src: '/img-drs/01.jpg' }],
+        demo_url: 'https://desireesoronio.vercel.app/', github_url: 'https://github.com/mibiji224/Portfolio',
+    },
+    {
+        id: 'amhere', title: 'AMHere', category: 'development',
+        description: 'A modern attendance tracking web application built with Next.js and PostgreSQL. Features real-time check-ins, user management, and analytics dashboard for monitoring attendance records.',
+        tech_stack: ['Next.js', 'PostgreSQL', 'Prisma', 'NeonDB', 'TailwindCSS'],
+        images: [{ src: '/img-am-here/01.png' }],
+    },
+    {
+        id: 'xchange', title: 'XChange', category: 'development',
+        description: 'A marketplace platform connecting influencers and businesses. XChange streamlines brand collaborations by enabling businesses to discover and partner with content creators, manage campaigns, and process transactions seamlessly.',
+        tech_stack: ['Next.js', 'Supabase', 'Genkit', 'GA4', 'Square'],
+        images: [{ src: '/img-xchange/01.png' }],
+        demo_url: 'https://app-delta-lemon-26.vercel.app/',
+    },
+]

@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
 import '@fontsource/oswald/400.css'
 import { NAME_GLYPHS } from '../data/nameGlyphs'
 import { createWatercolor } from '../lib/watercolor'
-import PaperBackground from './PaperBackground'
+import { createPencilSound } from '../lib/pencilSound'
+import { sound, useMuted } from '../lib/sound'
 
 gsap.registerPlugin(DrawSVGPlugin)
 
@@ -32,6 +33,20 @@ const GRID = [
 ]
 
 const PENCIL = '#57534f' // graphite
+const PHI_INK = '#7a62c7' // the violet of the pastel set, for everything to do with the golden ratio
+
+// Proportions read off the lettering itself, so every figure on the plate is true.
+const PHI = (1 + Math.sqrt(5)) / 2
+const L = edges[0] // left and right edge of the word
+const R = edges[edges.length - 1]
+const WORD = R - L
+const CAPH = base - cap
+const CLEAR = CAPH / PHI // clearspace = cap height / phi
+const GOLD = L + WORD / PHI // the golden section of the width, 0.618 along
+const DIM_Y = cap - 40 // the horizontal dimension line, above the word
+const DIM_X = L - 34 // the vertical dimension line, left of the word
+const TOP = cap - CLEAR
+const BOT = base + CLEAR
 
 const rand = gsap.utils.random
 
@@ -51,6 +66,11 @@ const sketchLine = (ax, ay, bx, by, wob) => {
 
 export default function Intro() {
   const root = useRef(null)
+  const pencil = useRef(null)
+  const tlRef = useRef(null)
+  const muted = useMuted() // one switch for the whole site, remembered between visits
+  // true while the entry screen is up: the browser will not play sound until the visitor clicks
+  const [gate, setGate] = useState(false)
 
   useLayoutEffect(() => {
     const q = (s) => root.current.querySelector(s)
@@ -58,6 +78,9 @@ export default function Intro() {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
     let paint
+    const snd = reduce ? null : createPencilSound()
+    pencil.current = snd
+    snd?.setMuted(sound.muted)
     const ctx = gsap.context(() => {
       // the watercolor renders to a canvas laid exactly over the SVG
       const cssWidth = q('svg').getBoundingClientRect().width
@@ -72,6 +95,7 @@ export default function Intro() {
       if (reduce) {
         paint.render(paint.total + 1)
         gsap.set(qa('.pencil, .sketch, .note'), { autoAlpha: 0 })
+        gsap.set(qa('.cue'), { autoAlpha: 1 })
         return
       }
 
@@ -83,9 +107,11 @@ export default function Intro() {
         el.firstChild.setAttribute('d', g.o === 'h' ? sketchLine(0, 6, 1000, 6, wob) : sketchLine(6, 0, 6, 1000, wob))
       })
       gsap.set(qa('.sketch'), { drawSVG: '0%' })
-      gsap.set(qa('.note'), { autoAlpha: 0 })
+      gsap.set(qa('.note, .dim'), { autoAlpha: 0 })
 
-      const tl = gsap.timeline()
+      // with sound, the intro waits (paused) until it is known whether the browser allows it
+      const tl = gsap.timeline({ paused: !!snd })
+      tlRef.current = tl
       const start = (i) => (GRID[i].key ? 0.3 + i * 0.16 : 1.0 + rand(0, 0.7))
 
       // 1. PENCIL: construction lines are ruled across the plate, edge to edge
@@ -101,9 +127,25 @@ export default function Intro() {
         tl.fromTo(el, { clipPath: hidden }, { clipPath: shown, duration: g.key ? 1.1 : 0.9, ease: 'power2.inOut' },
           starts[i] + (el.dataset.pass === '1' ? 0.07 : 0))
       })
+
+      // One continuous pencil sound under the whole drawing, from the first ruled line to the
+      // last pencil stroke of the letters. It swells while many lines are going down at once.
+      if (snd) {
+        const SKETCH = [1.5, 3.2]
+        const T0 = starts[0]
+        const busy = (t) => {
+          let n = 0
+          GRID.forEach((g, i) => { if (t >= starts[i] && t <= starts[i] + (g.key ? 1.1 : 0.9)) n += 1 })
+          if (t >= SKETCH[0] && t <= SKETCH[1]) n += 1.6
+          return Math.min(1, 0.2 + 0.2 * n)
+        }
+        const smooth = (sec) => [-0.3, -0.15, 0, 0.15, 0.3].reduce((a, d) => a + busy(T0 + sec + d), 0) / 5
+        tl.call(() => snd.bed({ duration: SKETCH[1] + 0.2 - T0, level: smooth, pan: (sec) => 0.55 * Math.sin(sec * 1.35) }), [], T0)
+      }
       // a rough pencil sketch of the letters
       tl.to(qa('.sketch'), { drawSVG: '100%', duration: 0.9, stagger: 0.05, ease: 'power1.inOut' }, 1.5)
       tl.to(qa('.note'), { autoAlpha: 1, duration: 0.5, stagger: 0.05 }, 2.1)
+      tl.to(qa('.dim'), { autoAlpha: 1, duration: 1.2, stagger: 0.12, ease: 'power1.inOut' }, 2.2)
 
       // 2. WATERCOLOR: pastel drops land at random inside the letters and bloom outward.
       const PAINT_AT = 2.6
@@ -113,21 +155,47 @@ export default function Intro() {
       // paint (watercolor is transparent, so it shows through)
       tl.to(qa('.pencil, .note'), { autoAlpha: 0, duration: 1.4, ease: 'power1.inOut' }, PAINT_AT + 0.8)
       tl.to(qa('.sketch'), { strokeOpacity: 0.35, duration: 1.4, ease: 'power1.inOut' }, PAINT_AT + 0.8)
+      tl.to(q('.cue'), { autoAlpha: 1, duration: 0.8 }, PAINT_AT + paint.total * 0.8)
+      gsap.fromTo(q('.cue-wheel'), { y: 0, autoAlpha: 1 }, { y: 12, autoAlpha: 0, duration: 1.3, ease: 'power1.in', repeat: -1, repeatDelay: 0.3 })
+      gsap.fromTo(q('.cue-arrow'), { y: -3 }, { y: 4, duration: 0.9, ease: 'sine.inOut', repeat: -1, yoyo: true })
     }, root)
 
+    // If the browser already lets this page make sound (the visitor arrived from a click, say),
+    // just begin. Otherwise put up the entry screen: the click on it is the permission.
+    const wait = snd && setTimeout(() => {
+      if (!snd.blocked) tlRef.current?.play()
+      else {
+        setGate(true)
+        document.documentElement.style.overflow = 'hidden'
+      }
+    }, 220)
+
     return () => {
+      clearTimeout(wait)
+      document.documentElement.style.overflow = ''
       ctx.revert()
+      snd?.destroy()
+      pencil.current = null
+      tlRef.current = null
       paint?.destroy()
     }
   }, [])
 
+  useEffect(() => { pencil.current?.setMuted(muted) }, [muted])
+
+  const enter = async () => {
+    await pencil.current?.unlock()
+    document.documentElement.style.overflow = ''
+    setGate(false)
+    tlRef.current?.play()
+  }
+
   return (
     <section
+      id="top"
       ref={root}
-      style={{ position: 'fixed', inset: 0, overflow: 'hidden', display: 'grid', placeItems: 'center' }}
+      style={{ position: 'relative', height: '100svh', minHeight: 480, overflow: 'hidden', display: 'grid', placeItems: 'center' }}
     >
-      {/* inside this stacking context, so the watercolor multiplies against the paper */}
-      <PaperBackground />
       {/* ruled construction lines: positioned and sized with CSS, so each one runs from one
           edge of the screen to the other at any window size or zoom, with no measuring */}
       <div aria-hidden="true" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
@@ -182,6 +250,32 @@ export default function Intro() {
             </g>
           ))}
         </g>
+        {/* the proportion study: dashed guides, dimension lines and the golden section. These
+            stay on the page once the paint is down. */}
+        <g className="dim" fill="none" stroke={PENCIL} strokeWidth="0.7" strokeLinecap="round">
+          {/* dashed guides, running far past the word */}
+          <g strokeDasharray="2.5 4.5" strokeOpacity="0.55" vectorEffect="non-scaling-stroke">
+            {[cap, base, TOP, BOT].map((y) => <line key={y} x1={L - 2000} x2={R + 2000} y1={y} y2={y} vectorEffect="non-scaling-stroke" />)}
+            {[L, R].map((x) => <line key={x} y1={TOP - 2000} y2={BOT + 2000} x1={x} x2={x} vectorEffect="non-scaling-stroke" />)}
+          </g>
+          {/* golden section: the word's width split 0.618 : 0.382 */}
+          <line x1={GOLD} x2={GOLD} y1={TOP - 2000} y2={BOT + 2000} stroke={PHI_INK} strokeOpacity="0.75" vectorEffect="non-scaling-stroke" />
+          {/* width, split at the section: phi on the left, 1 on the right */}
+          <path d={`M${L} ${DIM_Y} H${R} M${L} ${DIM_Y - 5} V${DIM_Y + 5} M${R} ${DIM_Y - 5} V${DIM_Y + 5} M${GOLD} ${DIM_Y - 5} V${DIM_Y + 5}`} strokeOpacity="0.8" />
+          {/* height: 0.618 of clearspace, the cap height, 0.618 of clearspace */}
+          <path d={`M${DIM_X} ${TOP} V${BOT} M${DIM_X - 5} ${TOP} H${DIM_X + 5} M${DIM_X - 5} ${cap} H${DIM_X + 5} M${DIM_X - 5} ${base} H${DIM_X + 5} M${DIM_X - 5} ${BOT} H${DIM_X + 5}`} strokeOpacity="0.8" />
+        </g>
+        <g className="dim" fontFamily="Oswald, sans-serif" fontSize="9" letterSpacing="1.2">
+          <text x={(L + GOLD) / 2} y={DIM_Y - 7} textAnchor="middle" fill={PHI_INK} fontSize="11" fontStyle="italic" fontFamily="serif">φ</text>
+          <text x={(GOLD + R) / 2} y={DIM_Y - 7} textAnchor="middle" fill={PENCIL} fontSize="11" fontFamily="serif">1</text>
+          <text x={DIM_X - 9} y={(TOP + cap) / 2 + 3} textAnchor="end" fill={PENCIL}>0.618</text>
+          <text x={DIM_X - 9} y={(cap + base) / 2 + 3} textAnchor="end" fill={PHI_INK}>1</text>
+          <text x={DIM_X - 9} y={(base + BOT) / 2 + 3} textAnchor="end" fill={PENCIL}>0.618</text>
+          <text x={GOLD + 8} y={BOT - 14} fill={PHI_INK}>φ SECTION</text>
+          <text x={GOLD + 8} y={BOT - 3} fill={PENCIL}>CUT AT 0.618 OF WIDTH</text>
+          <text x={L} y={BOT + 16} fill={PENCIL}>CLEARSPACE = CAP HEIGHT ÷ φ</text>
+          <text x={R} y={BOT + 16} textAnchor="end" fill={PENCIL}>WIDTH = {(WORD / CAPH).toFixed(2)} × CAP HEIGHT</text>
+        </g>
         <g fill={PENCIL} fontFamily="Oswald, sans-serif" fontSize="9" letterSpacing="1.2">
           <text className="note" x={edges[0]} y={cap - 68}>PLATE 01 · NAME ELEVATION</text>
           <text className="note" x={edges[edges.length - 1]} y={cap - 68} textAnchor="end">SCALE 1:1</text>
@@ -191,6 +285,46 @@ export default function Intro() {
       {/* watercolor is rendered here, exactly over the drawing (multiplied, so the pencil shows through) */}
       <canvas style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', mixBlendMode: 'multiply' }} />
       </div>
+      {/* sound switch */}
+      {typeof window !== 'undefined' && window.AudioContext !== undefined && (
+        <button type="button" aria-label={muted ? 'Turn the pencil sound on' : 'Turn the pencil sound off'}
+          onClick={() => sound.setMuted(!muted)}
+          style={{ position: 'absolute', left: 'clamp(16px, 3vw, 40px)', bottom: 28, display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 0, padding: 4, cursor: 'pointer', color: '#2b2824', fontFamily: 'Oswald, sans-serif', fontSize: 12, letterSpacing: '0.24em', textTransform: 'uppercase', opacity: 0.75 }}>
+          <svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M1.5 5.5h3L8.5 2v12L4.5 10.5h-3z" />
+            {muted ? <path d="M12 5.5l4.5 5M16.5 5.5l-4.5 5" /> : <path d="M11.5 5.2a4 4 0 0 1 0 5.6M13.8 3a7 7 0 0 1 0 10" />}
+          </svg>
+          {muted ? 'Sound off' : 'Sound on'}
+        </button>
+      )}
+      {/* entry screen: browsers only allow sound after a click, so the intro begins with one */}
+      <button type="button" onClick={enter} aria-label="Enter the site, with sound" tabIndex={gate ? 0 : -1}
+        style={{ position: 'absolute', inset: 0, zIndex: 5, display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 18, background: 'transparent', border: 0, cursor: 'pointer', color: '#2b2824', fontFamily: 'Oswald, sans-serif',
+          opacity: gate ? 1 : 0, pointerEvents: gate ? 'auto' : 'none', transition: 'opacity 0.6s ease' }}>
+        <svg width="34" height="30" viewBox="0 0 18 16" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M1.5 5.5h3L8.5 2v12L4.5 10.5h-3z" />
+          <path d="M11.5 5.2a4 4 0 0 1 0 5.6M13.8 3a7 7 0 0 1 0 10" />
+        </svg>
+        <span style={{ fontSize: 'clamp(15px, 1.6vw, 20px)', letterSpacing: '0.42em', paddingLeft: '0.42em' }}>CLICK TO ENTER</span>
+        <span style={{ fontSize: 11, letterSpacing: '0.3em', paddingLeft: '0.3em', opacity: 0.6 }}>BEST WITH SOUND</span>
+      </button>
+      {/* the plate's title block, bottom right */}
+      <div className="dim" aria-hidden="true" style={{ position: 'absolute', right: 'clamp(16px, 3vw, 40px)', bottom: 28, textAlign: 'right', fontFamily: 'Oswald, sans-serif', pointerEvents: 'none' }}>
+        <div style={{ fontSize: 13, letterSpacing: '0.3em', color: '#2b2824' }}>PROPORTION STUDY</div>
+        <div style={{ marginTop: 4, fontSize: 15, letterSpacing: '0.04em', color: PHI_INK }}>φ = {PHI.toFixed(10)}</div>
+      </div>
+      {/* once the name is painted: a labelled mouse icon, so it is clear the page scrolls */}
+      <a href="#services" className="cue" aria-label="Scroll down to the services"
+        style={{ position: 'absolute', left: '50%', bottom: 28, transform: 'translateX(-50%)', display: 'grid', justifyItems: 'center', gap: 9, color: '#2b2824', textDecoration: 'none', visibility: 'hidden' }}>
+        <svg width="26" height="42" viewBox="0 0 26 42" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="23" height="39" rx="11.5" />
+          <line className="cue-wheel" x1="13" y1="9" x2="13" y2="15" />
+        </svg>
+        <span style={{ fontFamily: 'Oswald, sans-serif', fontSize: 12, letterSpacing: '0.32em', paddingLeft: '0.32em', textTransform: 'uppercase' }}>Scroll down</span>
+        <svg className="cue-arrow" width="14" height="8" viewBox="0 0 14 8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <polyline points="1,1 7,7 13,1" />
+        </svg>
+      </a>
     </section>
   )
 }

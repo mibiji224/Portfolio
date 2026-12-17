@@ -211,6 +211,7 @@ export function createWatercolor(canvas, o) {
   gl.uniform1f(gl.getUniformLocation(prog, 'uDpr'), dpr)
   gl.viewport(0, 0, outW, outH)
   gl.clearColor(0, 0, 0, 0)
+  gl.clear(gl.COLOR_BUFFER_BIT) // a context handed back by an earlier run must start bare
 
   /** Paint everything that should be on the paper at time `t` (seconds). */
   const render = (t) => {
