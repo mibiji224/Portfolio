@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
@@ -8,7 +8,6 @@ import {
 } from '../data/profile'
 import { SERVICES, PROJECT_TAGS, PROCESS, STACK, ABOUT, ALSO_BRINGS } from '../data/services'
 import { SANS, MONO } from '../lib/fonts'
-import Ring3D from './Ring3D'
 import ProjectModal from './ProjectModal'
 import { sound, sfx, useMuted } from '../lib/sound'
 
@@ -160,63 +159,27 @@ function ServiceCard({ s, i = 0 }) {
   )
 }
 
-// the projects, as canvases on a scroll-driven 3D ring; clicking one opens the full story
-function ProjectRing({ items }) {
-  const [open, setOpen] = useState(null)
-  return (
-    // full width of the screen, so the canvases swing out past the page margins
-    <div style={{ marginLeft: 'calc(50% - 50vw)', marginRight: 'calc(50% - 50vw)' }}>
-      <Ring3D
-        items={items}
-        getKey={(p) => p.id}
-        label={(p) => `Open project: ${p.title}`}
-        onOpen={setOpen}
-        renderCard={(p) => (
-          <div className="flex h-full flex-col">
-            <div className="relative shrink-0 overflow-hidden" style={{ height: '56%', background: '#e9e4d6' }}>
-              {p.image && <img src={p.image} alt="" loading="lazy" decoding="async" draggable="false" className="h-full w-full object-cover" />}
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col justify-between gap-2 p-4 md:p-5">
-              <div className="min-w-0">
-                {p.tags.length > 0 && <p className="truncate" style={{ ...label, fontSize: 10 }}>{p.tags.slice(0, 2).join(' · ')}</p>}
-                <div className="mt-1 flex items-start justify-between gap-2">
-                  <h3 className="truncate text-xl md:text-2xl" style={h}>{p.title}</h3>
-                  {p.soon && <span className="mt-1 shrink-0" style={{ ...label, fontSize: 10 }}>In progress</span>}
-                </div>
-                {p.description && <p className="mt-1 text-[13px] leading-snug md:text-sm" style={{ color: '#34312d', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.description}</p>}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {p.stack.slice(0, 3).map((t, i) => <Tag key={t} i={i}>{t}</Tag>)}
-                {p.stack.length > 3 && <span className="px-1 py-1" style={{ ...label, fontSize: 10, letterSpacing: '0.04em' }}>+{p.stack.length - 3}</span>}
-              </div>
-            </div>
-          </div>
-        )}
-      />
-      {open && <ProjectModal project={open} onClose={() => setOpen(null)} />}
-    </div>
-  )
-}
+// the projects: a 3D shelf with a section each for software, graphics and creative arts; opening
+// one gives a stack of booklets to swipe through. Loaded on demand: three.js is heavy.
+const BookShelf3D = lazy(() => import('./BookShelf3D'))
 
-// graphics and illustration: kept small, as the creative side of the work
-function Gallery({ items }) {
-  const [all, setAll] = useState(false)
-  const shown = all ? items : items.slice(0, 12)
-  if (!items.length) return null
+function ProjectShelf({ shelves }) {
+  const [open, setOpen] = useState(null)
+  const [near, setNear] = useState(false)
+  const box = useRef(null)
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); io.disconnect() } }, { rootMargin: '700px' })
+    io.observe(box.current)
+    return () => io.disconnect()
+  }, [])
   return (
-    <div className="mt-24" data-reveal>
-      <p style={label}>Design and illustration</p>
-      <p className="mb-6 mt-2 max-w-xl text-[15px]" style={{ color: SOFT }}>Graphics, layouts and artwork from before and alongside software.</p>
-      <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
-        {shown.map((p) => (
-          <img key={p.id} src={p.image} alt={p.title} loading="lazy" className="aspect-square w-full object-cover" style={{ border: `1px solid ${LINE}` }} />
-        ))}
-      </div>
-      {items.length > 12 && (
-        <button onClick={() => setAll(!all)} className="mt-6 text-[14px] underline underline-offset-4" style={{ fontWeight: 500 }}>
-          {all ? 'Show fewer' : `Show all ${items.length}`}
-        </button>
+    <div ref={box} style={{ minHeight: 540 }}>
+      {near && (
+        <Suspense fallback={<p style={{ ...label, textAlign: 'center', paddingTop: 120 }}>Setting up the shelf…</p>}>
+          <BookShelf3D shelves={shelves} onOpen={setOpen} />
+        </Suspense>
       )}
+      {open && <ProjectModal project={open} onClose={() => setOpen(null)} />}
     </div>
   )
 }
@@ -280,7 +243,15 @@ export default function Page() {
   const core = SERVICES.filter((s) => s.tier === 'core')
   const more = SERVICES.filter((s) => s.tier === 'more')
   const code = c.projects.filter((p) => p.category === 'development')
-  const creative = c.projects.filter((p) => p.category !== 'development' && p.image)
+  const shelves = useMemo(() => [
+    { id: 'dev', kind: 'dev', title: 'Software development', blurb: 'Apps and sites, built end to end',
+      items: [...code.filter((p) => !p.soon), ...code.filter((p) => p.soon)] },
+    { id: 'graphics', kind: 'media', title: 'Graphics & media', blurb: 'Posts, layouts and brand work',
+      items: c.projects.filter((p) => p.category === 'graphics' && p.image) },
+    { id: 'art', kind: 'media', title: 'Creative arts', blurb: 'Illustration and artwork',
+      items: c.projects.filter((p) => p.category !== 'development' && p.category !== 'graphics' && p.image) },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [c.projects])
   // the role with the fullest software-relevant detail goes first, the rest are listed compactly
   const featured = c.experience.find((r) => r.points?.length)
   const otherRoles = c.experience.filter((r) => r !== featured)
@@ -326,8 +297,7 @@ export default function Page() {
       </Section>
 
       <Section id="work" n="02" name="Selected work" title="Things I have built" lead="Each project is tagged with the services it shows.">
-        <ProjectRing items={[...code.filter((p) => !p.soon), ...code.filter((p) => p.soon)]} />
-        <Gallery items={creative} />
+        <ProjectShelf shelves={shelves} />
       </Section>
 
       <Section id="process" n="03" name="How I work" title="From idea to handoff">

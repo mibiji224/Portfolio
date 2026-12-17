@@ -16,9 +16,9 @@ export default function App() {
       <div aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: -1 }}>
         <PaperBackground />
       </div>
+      <WatercolorTrail />
       <Intro />
       <Page />
-      <WatercolorTrail />
     </>
   )
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { createWatercolorTrail } from '../lib/watercolorTrail'
 
-// Pastel watercolor that follows the cursor (or a finger). Multiplied into the page, so
-// the paper's texture shows through the paint.
+// Pastel watercolor that follows the cursor (or a finger). It sits just above the paper and
+// below everything else (the page's sections come later in the tree and are positioned, so
+// they paint over it), and is multiplied into the paper so the texture shows through.
 export default function WatercolorTrail() {
   const ref = useRef(null)
 
@@ -23,7 +24,7 @@ export default function WatercolorTrail() {
         height: '100%',
         pointerEvents: 'none',
         mixBlendMode: 'multiply',
-        zIndex: 50,
+        zIndex: 0, // just above the paper, under every component
       }}
     />
   )
