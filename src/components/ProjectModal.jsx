@@ -26,7 +26,9 @@ export default function ProjectModal({ project, onClose }) {
     <div role="dialog" aria-modal="true" aria-label={p.title} onClick={onClose}
       className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ background: 'rgba(31,29,26,0.55)', backdropFilter: 'blur(4px)', fontFamily: SANS }}>
       <div onClick={(e) => e.stopPropagation()} className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto" style={{ background: '#f8f5ed', color: INK, boxShadow: '0 30px 80px -20px rgba(0,0,0,0.5)' }}>
-        <button onClick={onClose} aria-label="Close" className="absolute right-3 top-3 z-10 h-9 w-9 text-xl leading-none" style={{ background: 'rgba(248,245,237,0.9)', border: `1px solid ${INK}` }}>×</button>
+        <button onClick={onClose} aria-label="Close" className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-lg border bg-[rgba(252,251,247,0.94)] shadow-sm transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(31,29,26,0.6)] focus-visible:ring-offset-2" style={{ borderColor: 'rgba(31,29,26,0.16)', color: INK }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+        </button>
         {p.image && <img src={p.image} alt={`${p.title} screenshot`} className="w-full object-cover" style={{ maxHeight: '48vh' }} />}
         <div className="p-7 md:p-9">
           {p.tags.length > 0 && <p style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: SOFT }}>{p.tags.join(' · ')}</p>}

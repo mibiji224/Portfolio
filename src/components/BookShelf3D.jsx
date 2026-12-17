@@ -1021,8 +1021,6 @@ export default function BookShelf3D({ shelves, onOpen }) {
   const e = engine
   const sec = ui.section != null ? shelves[ui.section] : null
   const current = sec?.items[ui.top]
-  const btn = { fontFamily: SANS, fontSize: 14, fontWeight: 500, color: INK, background: 'rgba(248,246,240,0.9)', border: `1px solid ${INK}`, padding: '8px 16px', cursor: 'pointer' }
-  const round = { width: 44, height: 44, borderRadius: 22, background: 'rgba(248,246,240,0.92)', border: `1px solid ${INK}`, color: INK, cursor: 'pointer', display: 'grid', placeItems: 'center' }
 
   const pick = (v) => {
     if (v === ui.layout) return
@@ -1055,8 +1053,25 @@ export default function BookShelf3D({ shelves, onOpen }) {
       <style>{`
         @keyframes bk-swipe { 0% { transform: translateX(-26px); opacity: 0 } 18% { opacity: 1 } 82% { opacity: 1 } 100% { transform: translateX(26px); opacity: 0 } }
         @keyframes bk-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-7px) } }
-        @keyframes bk-nudge-l { 0%,100% { transform: translateX(0) } 50% { transform: translateX(-4px) } }
-        @keyframes bk-nudge-r { 0%,100% { transform: translateX(0) } 50% { transform: translateX(4px) } }
+        /* buttons, after shadcn/ui: soft border, small radius, subtle shadow, visible focus ring */
+        .bk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid rgba(31,29,26,0.16); background: rgba(252,251,247,0.94); color: ${INK}; font: 500 14px/20px ${SANS}; box-shadow: 0 1px 2px rgba(31,29,26,0.07); cursor: pointer; white-space: nowrap; transition: background-color .15s, border-color .15s, box-shadow .15s, transform .15s, opacity .25s }
+        .bk-btn:hover { background: #fff; border-color: rgba(31,29,26,0.28) }
+        .bk-btn:active { transform: scale(0.97) }
+        .bk-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px ${PAPER}, 0 0 0 4px rgba(31,29,26,0.6) }
+        .bk-btn svg { flex: none }
+        .bk-icon { width: 40px; padding: 0 }
+        /* segmented toggle, after shadcn ToggleGroup / Tabs */
+        .bk-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: rgba(233,230,221,0.94); border: 1px solid rgba(31,29,26,0.08) }
+        .bk-seg button { display: grid; place-items: center; width: 36px; height: 30px; border-radius: 7px; color: ${SOFT}; cursor: pointer; transition: background-color .15s, color .15s, box-shadow .15s }
+        .bk-seg button:hover { color: ${INK} }
+        .bk-seg button[aria-pressed='true'] { background: #fcfbf7; color: ${INK}; box-shadow: 0 1px 2px rgba(31,29,26,0.14), 0 0 0 1px rgba(31,29,26,0.05) }
+        .bk-seg button:focus-visible { outline: none; box-shadow: 0 0 0 2px ${PAPER}, 0 0 0 4px rgba(31,29,26,0.6) }
+        /* previous / next only appear when the cursor is near them (always shown on touch screens) */
+        .bk-edge .bk-fade { opacity: 0; pointer-events: none }
+        .bk-edge-l .bk-fade { transform: translateX(-8px) }
+        .bk-edge-r .bk-fade { transform: translateX(8px) }
+        .bk-edge:hover .bk-fade, .bk-edge:focus-within .bk-fade { opacity: 1; transform: none; pointer-events: auto }
+        @media (hover: none) { .bk-edge .bk-fade { opacity: 1; transform: none; pointer-events: auto } }
         @media (prefers-reduced-motion: reduce) { .bk-motion { animation: none !important } }
       `}</style>
       <div ref={mount} className="absolute inset-0" />
@@ -1097,27 +1112,33 @@ export default function BookShelf3D({ shelves, onOpen }) {
       {/* stack: back, section name, arrows, caption, swipe guide */}
       {ui.mode === 'stack' && !ui.transitioning && sec && (
         <>
-          <button type="button" onClick={goBack} style={{ ...btn, position: 'absolute', left: 'clamp(16px, 3vw, 40px)', top: 84 }}>← Go back to library</button>
-          <div role="group" aria-label="View" className="absolute flex" style={{ left: '50%', top: 84, transform: 'translateX(-50%)', border: `1px solid ${INK}`, background: 'rgba(248,246,240,0.92)', fontFamily: SANS }}>
-            {[['stack', 'Stack', <path key="s" d="M3 6.5 8 4l5 2.5L8 9 3 6.5Zm0 3L8 12l5-2.5M3 8l5 2.5L13 8" />], ['bento', 'Bento', <path key="b" d="M2.5 2.5h6v6h-6zM10.5 2.5h3v3h-3zM10.5 7.5h3v6h-3zM2.5 10.5h6v3h-6z" />]].map(([v, label, icon]) => {
-              const on = ui.layout === v
-              return (
-                <button key={v} type="button" aria-pressed={on} onClick={() => pick(v)} className="flex items-center gap-2"
-                  style={{ padding: '8px 14px', fontSize: 14, fontWeight: 500, cursor: 'pointer', color: on ? PAPER : INK, background: on ? INK : 'transparent', transition: 'background 0.25s, color 0.25s' }}>
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">{icon}</svg>{label}
-                </button>
-              )
-            })}
+          <button type="button" onClick={goBack} className="bk-btn" style={{ position: 'absolute', left: 'clamp(16px, 3vw, 40px)', top: 84 }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg>
+            Go back to library
+          </button>
+          <div role="group" aria-label="View" className="bk-seg absolute" style={{ left: '50%', top: 81, transform: 'translateX(-50%)' }}>
+            {[
+              ['stack', '3D stack', <><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" /></>],
+              ['bento', 'Bento grid', <><rect width="7" height="9" x="3" y="3" rx="1" /><rect width="7" height="5" x="14" y="3" rx="1" /><rect width="7" height="9" x="14" y="12" rx="1" /><rect width="7" height="5" x="3" y="16" rx="1" /></>],
+            ].map(([v, label, icon]) => (
+              <button key={v} type="button" aria-pressed={ui.layout === v} aria-label={label} title={label} onClick={() => pick(v)}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icon}</svg>
+              </button>
+            ))}
           </div>
           <p className="pointer-events-none absolute text-right" style={{ right: 'clamp(16px, 3vw, 40px)', top: 96, fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: SOFT }}>{sec.title}</p>
           {ui.layout === 'stack' && sec.items.length > 1 && (
             <>
-              <button type="button" aria-label="Previous project" onClick={() => e.current?.step('prev', 1)} style={{ ...round, position: 'absolute', left: 'clamp(16px, 3vw, 40px)', top: '46%' }}>
-                <span className="bk-motion" style={{ animation: 'bk-nudge-l 1.6s ease-in-out infinite' }}>←</span>
-              </button>
-              <button type="button" aria-label="Next project" onClick={() => e.current?.step('next', -1)} style={{ ...round, position: 'absolute', right: 'clamp(16px, 3vw, 40px)', top: '46%' }}>
-                <span className="bk-motion" style={{ animation: 'bk-nudge-r 1.6s ease-in-out infinite' }}>→</span>
-              </button>
+              <div className="bk-edge bk-edge-l absolute flex items-center" style={{ left: 0, top: '26%', height: '48%', width: 'clamp(120px, 15vw, 200px)', paddingLeft: 'clamp(16px, 3vw, 40px)' }}>
+                <button type="button" aria-label="Previous project" onClick={() => e.current?.step('prev', 1)} className="bk-btn bk-icon bk-fade">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+                </button>
+              </div>
+              <div className="bk-edge bk-edge-r absolute flex items-center justify-end" style={{ right: 0, top: '26%', height: '48%', width: 'clamp(120px, 15vw, 200px)', paddingRight: 'clamp(16px, 3vw, 40px)' }}>
+                <button type="button" aria-label="Next project" onClick={() => e.current?.step('next', -1)} className="bk-btn bk-icon bk-fade">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                </button>
+              </div>
             </>
           )}
           {ui.layout === 'stack' && (
@@ -1126,7 +1147,10 @@ export default function BookShelf3D({ shelves, onOpen }) {
               <div>
                 <p style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', color: SOFT }}>{String(ui.top + 1).padStart(2, '0')} / {String(sec.items.length).padStart(2, '0')}{current.tags?.length ? ` · ${current.tags.slice(0, 2).join(' · ').toUpperCase()}` : ''}</p>
                 <p className="mt-1" style={{ fontSize: 'clamp(20px, 2.4vw, 30px)', fontWeight: 600, letterSpacing: '-0.02em', color: INK }}>{current.title}</p>
-                <button type="button" onClick={() => e.current?.openTop()} className="mt-2 text-[14px] underline underline-offset-4" style={{ fontWeight: 500 }}>Open project ↗</button>
+                <button type="button" onClick={() => e.current?.openTop()} className="bk-btn mt-3">
+                  Open project
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 7h10v10" /><path d="M7 17 17 7" /></svg>
+                </button>
                 <p className="mt-1" style={{ fontSize: 12, color: SOFT }}>Hover the cover to lift it · Click to view</p>
               </div>
             )}
