@@ -126,40 +126,49 @@ function wrap(g, text, x, y, maxW, lh, maxLines) {
 }
 
 // a book standing on the shelf: its spine, with the title running down it
-function spineTexture(title, color, i) {
-  const c = canvasOf(112, 512)
+function spineTexture(title, color, i, bookWidth, bookHeight) {
+  // Match the canvas aspect to the actual narrow book face so the title stays legible and in scale.
+  const texH = 1024
+  const texW = clamp(Math.round(texH * bookWidth / bookHeight), 64, 144)
+  const c = canvasOf(texW, texH)
   const g = c.getContext('2d')
-  const leather = g.createLinearGradient(0, 0, 112, 0)
+  const leather = g.createLinearGradient(0, 0, texW, 0)
   leather.addColorStop(0, 'rgba(15,12,12,0.24)'); leather.addColorStop(0.16, 'rgba(255,255,255,0.16)')
   leather.addColorStop(0.5, 'rgba(255,255,255,0.02)'); leather.addColorStop(0.84, 'rgba(0,0,0,0.13)'); leather.addColorStop(1, 'rgba(0,0,0,0.3)')
-  g.fillStyle = color; g.fillRect(0, 0, 112, 512)
+  g.fillStyle = color; g.fillRect(0, 0, texW, texH)
   // Fine vertical grain reads as cloth or leather at shelf scale.
   const r = seeded(i * 13 + 9)
-  for (let x = 2; x < 112; x += 3) {
+  for (let x = 2; x < texW; x += 3) {
     g.strokeStyle = `rgba(255,240,216,${r() * 0.09})`; g.lineWidth = 0.7
-    g.beginPath(); g.moveTo(x, 0); g.lineTo(x + (r() - 0.5) * 2, 512); g.stroke()
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x + (r() - 0.5) * 2, texH); g.stroke()
   }
-  g.fillStyle = leather; g.fillRect(0, 0, 112, 512)
+  g.fillStyle = leather; g.fillRect(0, 0, texW, texH)
   g.strokeStyle = 'rgba(231,200,137,0.8)'; g.lineWidth = 1.5
-  g.strokeRect(10, 43, 92, 426)
+  g.strokeRect(texW * 0.12, texH * 0.08, texW * 0.76, texH * 0.84)
   g.fillStyle = FOIL
-  g.fillRect(0, 36, 112, 3); g.fillRect(0, 473, 112, 3)
-  g.fillRect(16, 52, 80, 1.5); g.fillRect(16, 458, 80, 1.5)
-  g.font = `600 16px ${MONO}`
+  g.fillRect(0, texH * 0.07, texW, 3); g.fillRect(0, texH * 0.93, texW, 3)
+  g.fillRect(texW * 0.18, texH * 0.1, texW * 0.64, 1.5); g.fillRect(texW * 0.18, texH * 0.9, texW * 0.64, 1.5)
+  g.font = `600 ${Math.max(11, Math.round(texW * 0.14))}px ${MONO}`
   g.textAlign = 'center'
-  g.fillText(String(i + 1).padStart(2, '0'), 56, 500)
-  g.beginPath(); g.arc(56, 75, 9, 0, Math.PI * 2); g.stroke()
-  g.fillRect(52, 72, 8, 1.5); g.fillRect(55, 68, 1.5, 14)
+  g.fillText(String(i + 1).padStart(2, '0'), texW / 2, texH * 0.975)
+  g.beginPath(); g.arc(texW / 2, texH * 0.15, texW * 0.08, 0, Math.PI * 2); g.stroke()
+  g.fillRect(texW * 0.43, texH * 0.15, texW * 0.14, 1.5); g.fillRect(texW / 2, texH * 0.15 - texW * 0.07, 1.5, texW * 0.14)
   g.save()
-  g.translate(56, 256)
+  g.translate(texW / 2, texH / 2)
   g.rotate(Math.PI / 2)
   g.fillStyle = '#f5dfad'
   g.shadowColor = 'rgba(39,24,13,0.4)'; g.shadowBlur = 2; g.shadowOffsetY = 1
   g.textBaseline = 'middle'
-  let titleSize = 36
+  g.textAlign = 'center'
+  let label = String(title).trim()
+  let titleSize = clamp(Math.round(texW * 0.28), 18, 32)
   g.font = `600 ${titleSize}px Georgia, serif`
-  while (g.measureText(title).width > 360 && titleSize > 18) { titleSize -= 2; g.font = `600 ${titleSize}px Georgia, serif` }
-  g.fillText(title, 0, 0)
+  const maxTitleLength = texH * 0.72
+  while (g.measureText(label).width > maxTitleLength && titleSize > 13) { titleSize -= 1; g.font = `600 ${titleSize}px Georgia, serif` }
+  while (g.measureText(label).width > maxTitleLength && label.length > 3) {
+    label = `${label.slice(0, -2).trimEnd()}…`
+  }
+  g.fillText(label, 0, 0)
   g.restore()
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
@@ -168,19 +177,22 @@ function spineTexture(title, color, i) {
 }
 
 function stackSpineTexture(title, color, i) {
-  const c = canvasOf(512, 96)
+  const c = canvasOf(1024, 56)
   const g = c.getContext('2d')
-  const shade = g.createLinearGradient(0, 0, 0, 96)
+  const shade = g.createLinearGradient(0, 0, 0, 56)
   shade.addColorStop(0, '#fff'); shade.addColorStop(0.18, color); shade.addColorStop(0.78, color); shade.addColorStop(1, '#201b18')
-  g.fillStyle = shade; g.fillRect(0, 0, 512, 96)
-  g.strokeStyle = 'rgba(231,200,137,0.85)'; g.lineWidth = 2
-  g.strokeRect(10, 8, 492, 80)
-  g.fillStyle = FOIL; g.font = `600 15px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'middle'
-  g.fillText(String(i + 1).padStart(2, '0'), 24, 48)
-  g.fillStyle = '#fff1cf'; g.font = '600 30px Georgia, serif'
-  let size = 30
-  while (g.measureText(title).width > 365 && size > 15) { size -= 1; g.font = `600 ${size}px Georgia, serif` }
-  g.fillText(title, 74, 48)
+  g.fillStyle = shade; g.fillRect(0, 0, 1024, 56)
+  g.strokeStyle = 'rgba(231,200,137,0.85)'; g.lineWidth = 1.5
+  g.strokeRect(8, 5, 1008, 46)
+  g.fillStyle = FOIL; g.font = `600 13px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'middle'
+  g.fillText(String(i + 1).padStart(2, '0'), 22, 28)
+  g.fillStyle = '#fff1cf'
+  let label = String(title).trim()
+  let size = 22
+  g.font = `600 ${size}px Georgia, serif`
+  while (g.measureText(label).width > 920 && size > 14) { size -= 1; g.font = `600 ${size}px Georgia, serif` }
+  while (g.measureText(label).width > 920 && label.length > 3) label = `${label.slice(0, -2).trimEnd()}…`
+  g.fillText(label, 62, 28)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 4
@@ -381,6 +393,13 @@ export default function BookShelf3D({ shelves, onOpen }) {
     ground.position.y = -0.24
     ground.receiveShadow = true
     scene.add(ground)
+    const stackGround = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.ShadowMaterial({ opacity: 0.2 }))
+    stackGround.rotation.x = -Math.PI / 2
+    stackGround.position.y = -0.006
+    stackGround.receiveShadow = true
+    stackGround.visible = false
+    keep(stackGround.geometry); keep(stackGround.material)
+    scene.add(stackGround)
 
     const comps = shelves.map((sec, k) => {
       const g = new THREE.Group()
@@ -410,7 +429,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
         if (x + w > CW / 2 - (items.length ? 1.55 : 0.2)) return
         const color = LEATHERS[(i + k * 2) % LEATHERS.length]
         const cover = keep(new THREE.MeshStandardMaterial({ color, roughness: 0.86 }))
-        const spine = keep(new THREE.MeshStandardMaterial({ map: keep(spineTexture(p.title, color, i)), roughness: 0.8 }))
+        const spine = keep(new THREE.MeshStandardMaterial({ map: keep(spineTexture(p.title, color, i, w, hgt)), roughness: 0.8 }))
         const geo = keep(new THREE.BoxGeometry(w, hgt, dep))
         const m = new THREE.Mesh(geo, [cover, cover, pagesMat, cover, spine, cover])
         m.position.set(x + w / 2, hgt / 2, -DEPTH / 2 + 0.12 + dep / 2)
@@ -476,7 +495,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
         mesh.castShadow = true; mesh.receiveShadow = true
         mesh.userData.book = true
         stack.add(mesh)
-        return { p, i, kind: sec.kind, mesh, mats, slot: i, off: 0, lift: 0, peek: 0, rot: 0, jx: (r() - 0.5) * 0.14, jz: (r() - 0.5) * 0.12, jr: (r() - 0.5) * 0.05, covered: false, tex: null, dead: false, own: [spineMat, backMat2, plain, spineTex] }
+        return { p, i, kind: sec.kind, mesh, mats, slot: i, off: 0, lift: 0, peek: 0, rot: 0, jx: (r() - 0.5) * 0.07, jz: (r() - 0.5) * 0.06, jr: (r() - 0.5) * 0.008, covered: false, tex: null, dead: false, own: [spineMat, backMat2, plain, spineTex] }
       })
       order = [...books]
       ensureCovers()
@@ -493,7 +512,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
       const sc = clamp(SHOWN - b.slot, 0, 1)
       b.mesh.visible = sc > 0.01
       b.mesh.scale.setScalar(Math.max(sc, 0.0001))
-      b.mesh.position.set(-s * 0.46 + b.off + b.jx, BT / 2 + (n - 1 - s) * (BT + 0.004) + b.lift + (b.peek || 0), -s * 0.3 + b.jz)
+      b.mesh.position.set(b.off + b.jx, BT / 2 + (n - 1 - s) * (BT + 0.004) + b.lift + (b.peek || 0), b.jz)
       b.mesh.rotation.y = b.rot + b.jr
       b.mesh.rotation.z = b.off * 0.012 // leans a touch as it slides
     }
@@ -509,7 +528,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
     const stackPose = () => {
       const aspect = camera.aspect
       const k = Math.max(0.84, 1.2 / aspect) // narrower screens pull back
-      return { px: 4.8 * k, py: 7.4 * k, pz: 8.6 * k, tx: -1.0, ty: 0.1, tz: -0.4 }
+      return { px: 4.8 * k, py: 7.4 * k, pz: 8.6 * k, tx: 0, ty: 0.1, tz: 0 }
     }
 
     // ============================== state & interaction ==============================
@@ -567,6 +586,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
       setHover(-1)
       buildStack(sec)
       stack.visible = true
+      stackGround.visible = true
       dom.style.cursor = 'grab'
       books.forEach(place)
       setUi((u) => ({ ...u, mode: 'stack', section: k, top: 0, hover: null }))
@@ -584,7 +604,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
     const back = () => {
       if (mode !== 'stack' || busy) return
       busy = true
-      const tl = gsap.timeline({ onComplete: () => { clearStack(); stack.visible = false; mode = 'shelf'; dom.style.cursor = 'default'; busy = false } })
+      const tl = gsap.timeline({ onComplete: () => { clearStack(); stack.visible = false; stackGround.visible = false; mode = 'shelf'; dom.style.cursor = 'default'; busy = false } })
       tl.timeScale(speed)
       order.slice(0, SHOWN).forEach((b, j) => tl.to(b, { lift: 7, duration: 0.5, ease: 'power2.in' }, j * 0.06))
       tl.add(() => { shelf.visible = true; ground.visible = true; setShelfFade(0.0001) }, 0.35)
