@@ -15,7 +15,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           'vendor-react': ['react', 'react-dom'],
-          'vendor-gsap': ['gsap', 'gsap/ScrollToPlugin'],
+          'vendor-gsap': ['gsap', 'gsap/DrawSVGPlugin'],
           'vendor-icons': ['lucide-react'],
         },
       },
