@@ -1,0 +1,365 @@
+import { useEffect, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { SERVICES } from '../data/services'
+import { SANS, MONO } from '../lib/fonts'
+
+// A pile of paper folders, one per service, in 3D. Hover (or tap) a folder and it swings open
+// like a jaw, tipping the folders above it while three sheets stand up inside. Drag to turn the
+// pile. Folder colours and tab names are set here; the sheets are drawn from data/services.js.
+const LOOK = {
+  software: { name: 'Software', color: '#2348d6', text: '#ffffff', paper: '#e4e9ff' },
+  web: { name: 'Web', color: '#f0432b', text: '#ffffff', paper: '#ffe6df' },
+  frontend: { name: 'Frontend', color: '#fbb71b', text: '#35091f', paper: '#fff1cf' },
+  design: { name: 'UI/UX', color: '#12806f', text: '#ffffff', paper: '#d9f2ea' },
+  mobile: { name: 'Mobile', color: '#b596f2', text: '#35091f', paper: '#efe8ff' },
+  ai: { name: 'AI', color: '#fff0d2', text: '#35091f', paper: '#fbf7ec' },
+}
+const INK = '#35091f'
+const START_OPEN = 2
+export const PAD_X = 90
+export const PAD_Y = 130
+export const STAGE_H = 'clamp(460px, calc(100svh - 240px), 780px)'
+const FONT = `${SANS}, "Trebuchet MS", sans-serif`
+
+// ---- the sheets, drawn on small canvases (300 x 440) ---------------------------------------
+function wrap(g, text, x, y, maxW, lh) {
+  let line = ''
+  text.split(' ').forEach((w) => {
+    const t = line ? `${line} ${w}` : w
+    if (g.measureText(t).width > maxW && line) { g.fillText(line, x, y); y += lh; line = w } else line = t
+  })
+  if (line) { g.fillText(line, x, y); y += lh }
+  return y
+}
+function sheet(paper, draw) {
+  const c = document.createElement('canvas')
+  c.width = 600; c.height = 880
+  const g = c.getContext('2d')
+  g.scale(2, 2); g.fillStyle = paper; g.fillRect(0, 0, 300, 440)
+  g.lineCap = g.lineJoin = 'round'; g.textBaseline = 'alphabetic'
+  draw(g)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
+  return t
+}
+const font = (g, w, s, mono) => { g.font = `${w} ${s}px ${mono ? MONO : FONT}` }
+
+function drawSheet(s, look, n, k) {
+  return sheet('#fffdf8', (g) => {
+    if (k === 0) {
+      g.fillStyle = look.color; g.fillRect(0, 0, 300, 132)
+      g.fillStyle = look.text; font(g, 600, 14, true); g.fillText(`0${n + 1}`, 24, 34)
+      font(g, 700, 30, false); wrap(g, s.title, 24, 78, 252, 34)
+      g.fillStyle = INK; font(g, 500, 17, false); wrap(g, s.blurb, 24, 176, 252, 25)
+      if (s.scope) { g.fillStyle = '#6b665f'; font(g, 500, 13, false); wrap(g, s.scope, 24, 372, 252, 18) }
+    } else if (k === 1) {
+      g.fillStyle = INK; font(g, 700, 26, false); g.fillText('What you get', 24, 56)
+      g.fillStyle = look.color; g.fillRect(24, 70, 48, 5)
+      let y = 112
+      s.delivers.forEach((d) => {
+        g.fillStyle = look.color; g.beginPath(); g.arc(30, y - 6, 6, 0, 7); g.fill()
+        g.fillStyle = INK; font(g, 500, 17, false); y = wrap(g, d, 48, y, 228, 23) + 20
+      })
+    } else {
+      g.fillStyle = INK; font(g, 700, 26, false); g.fillText('Built with', 24, 56)
+      g.fillStyle = look.color; g.fillRect(24, 70, 48, 5)
+      let x = 24, y = 112
+      font(g, 600, 15, false)
+      s.stack.forEach((t) => {
+        const w = g.measureText(t).width + 24
+        if (x + w > 276) { x = 24; y += 40 }
+        g.fillStyle = look.paper; g.beginPath(); g.roundRect(x, y - 21, w, 30, 15); g.fill()
+        g.fillStyle = INK; g.fillText(t, x + 12, y); x += w + 8
+      })
+      if (s.proof) {
+        y += 64
+        g.fillStyle = '#6b665f'; font(g, 600, 12, true); g.fillText('SEEN IN', 24, y)
+        g.fillStyle = INK; font(g, 500, 17, false); wrap(g, s.proof.join(', '), 24, y + 28, 252, 24)
+      }
+    }
+  })
+}
+
+// The canvas is drawn larger than the box it sits in (PAD_X / PAD_Y on every side) and floats above
+// the rest of the section, so the pile is never cut off by its own frame. The camera is scaled to
+// match, so the pile keeps the size it would have in the plain box. Pointer events go to `host`.
+function makeStack(host, canvas, onOpen) {
+  let gl
+  try { gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }) } catch { return null }
+  gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap
+
+  // The pile is built from the bottom up, so the list is reversed: the first service in the list
+  // (Software) ends up on TOP of the pile, matching the order of the buttons. Inside this function
+  // folder numbers count from the bottom; the outside world uses service numbers (list order).
+  const FOLDERS = SERVICES.map((s) => ({ s, look: LOOK[s.id] || LOOK.web })).reverse()
+  const N = FOLDERS.length
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, 0.1, 80), rad = Math.PI / 180
+  scene.add(new THREE.HemisphereLight('#ffffff', '#e8d6c0', 1.5))
+  const sun = new THREE.DirectionalLight('#fff4e2', 2.1); sun.position.set(-4.5, 9, 7.5); sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 7, bottom: -5, near: 1, far: 26 }); scene.add(sun)
+  const fill = new THREE.DirectionalLight('#ffe9d6', 0.5); fill.position.set(6, 3, 5); scene.add(fill)
+
+  const owned = [] // everything to dispose later
+  const own = (x) => { owned.push(x); return x }
+
+  // paper grain, used as a bump map
+  const gc = document.createElement('canvas'); gc.width = gc.height = 256
+  const gx = gc.getContext('2d'); gx.fillStyle = '#808080'; gx.fillRect(0, 0, 256, 256)
+  for (let i = 0; i < 5200; i++) {
+    gx.strokeStyle = `rgba(${Math.random() < 0.5 ? 0 : 255},0,0,.13)`
+    const x = Math.random() * 256, y = Math.random() * 256, a = Math.random() * 6.3
+    gx.beginPath(); gx.moveTo(x, y); gx.lineTo(x + Math.cos(a) * 7, y + Math.sin(a) * 7); gx.stroke()
+  }
+  const grain = own(new THREE.CanvasTexture(gc)); grain.wrapS = grain.wrapT = THREE.RepeatWrapping
+
+  // page edges
+  const ec = document.createElement('canvas'); ec.width = 8; ec.height = 64
+  const ex = ec.getContext('2d')
+  for (let y = 0; y < 64; y++) { ex.fillStyle = y % 4 < 2 ? '#fffaf0' : '#dccfbd'; ex.fillRect(0, y, 8, 1) }
+  const edges = own(new THREE.CanvasTexture(ec)); edges.colorSpace = THREE.SRGBColorSpace
+
+  const W = 4.2, D = 3, T = 0.036, GAP = 0.34, SH = 0.3 // folder width, depth, card thickness, pitch, spine height
+  const hits = []
+  const mesh = (geo, mat, parent, i) => {
+    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parent.add(m)
+    if (i >= 0) { m.userData.i = i; hits.push(m) }
+    return m
+  }
+  // a flat card with rounded corners, lying in the XZ plane, +z towards the viewer
+  const panel = (w, d, r, t, notch) => {
+    const s = new THREE.Shape(), x = w / 2, y = d / 2
+    s.moveTo(-x + r, -y)
+    if (notch) { s.lineTo(-notch - 0.1, -y); s.quadraticCurveTo(-notch, -y, -notch + 0.04, -y + 0.08); s.quadraticCurveTo(0, -y + 0.42, notch - 0.04, -y + 0.08); s.quadraticCurveTo(notch, -y, notch + 0.1, -y) }
+    s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y)
+    return own(new THREE.ExtrudeGeometry(s, { depth: t * 0.5, bevelEnabled: true, bevelThickness: t * 0.25, bevelSize: 0.012, bevelSegments: 2, curveSegments: 10 }).rotateX(-Math.PI / 2).translate(0, t * 0.25, 0))
+  }
+  const label = (s, color) => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 176
+    const g = c.getContext('2d')
+    g.fillStyle = color; g.font = `700 104px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 256, 94, 480)
+    const t = own(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
+    return t
+  }
+
+  const world = new THREE.Group(); scene.add(world)
+  const floor = new THREE.Mesh(own(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2)), own(new THREE.ShadowMaterial({ color: '#2b2216', opacity: 0.25 })))
+  floor.receiveShadow = true; scene.add(floor)
+  mesh(panel(W - 0.1, D - 0.2, 0.2, 0.36), own(new THREE.MeshStandardMaterial({ color: '#4a3a2c', roughness: 0.6 })), world, -1).position.y = 0.06
+
+  // Each folder sits on the lid of the one below, so opening one tips everything above it.
+  const baseG = panel(W, D, 0.12, T), lidG = panel(W, D - 0.06, 0.12, T, 0.42), tabG = panel(1.32, 0.56, 0.14, T)
+  const cardG = own(new THREE.BoxGeometry(1.36, 0.014, 2))
+  const cream = own(new THREE.MeshStandardMaterial({ color: '#fffaf0', roughness: 0.95 }))
+  const edgeM = own(new THREE.MeshStandardMaterial({ map: edges, roughness: 0.95 }))
+  const F = []
+  let seat = world, seatPos = [0, 0.43, 0]
+  FOLDERS.forEach(({ s, look }, i) => {
+    const mat = own(new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.78, bumpMap: grain, bumpScale: 0.9 }))
+    const g = new THREE.Group()
+    g.position.set(...seatPos); g.rotation.y = [0.02, -0.045, 0.03, -0.02, 0.05, -0.035][i % 6]; g.position.x += [0, 0.05, -0.07, 0.06, -0.05, 0.04][i % 6]
+    seat.add(g)
+    mesh(baseG, mat, g, i)
+    const spine = mesh(own(new THREE.CylinderGeometry(SH / 2, SH / 2, W - 0.16, 18, 1, true, Math.PI / 2, Math.PI).rotateZ(Math.PI / 2)), own(Object.assign(mat.clone(), { side: THREE.DoubleSide })), g, i)
+    spine.position.set(0, SH / 2 + T / 2, -D / 2 + 0.04); spine.scale.z = 0.55
+    const tab = new THREE.Group(); tab.position.set([-1.35, 0, 1.35][i % 3], 0, D / 2 - 0.05); tab.rotation.x = 40 * rad; g.add(tab)
+    mesh(tabG, mat, tab, i).position.z = 0.24
+    const lb = new THREE.Mesh(own(new THREE.PlaneGeometry(1.24, 0.426).rotateX(-Math.PI / 2)), own(new THREE.MeshStandardMaterial({ map: label(look.name, look.text), transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 })))
+    lb.position.set(0, T + 0.006, 0.27); lb.receiveShadow = true; tab.add(lb)
+    const block = mesh(own(new THREE.BoxGeometry(W - 0.4, 0.15, D - 0.36)), [edgeM, edgeM, cream, cream, edgeM, edgeM], g, i)
+    block.position.set(0.03, 0.12, -0.04); block.rotation.y = 0.008
+    const cards = [0, 1, 2].map((k) => {
+      const c = new THREE.Group(); g.add(c)
+      const tex = own(drawSheet(s, look, i, k))
+      mesh(cardG, [cream, cream, own(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 })), cream, cream, cream], c, i).position.z = -1
+      return c
+    })
+    const lid = new THREE.Group(); lid.position.set(0, SH, -D / 2 + 0.04); g.add(lid)
+    mesh(lidG, mat, lid, i).position.z = D / 2 - 0.06
+    F.push({ g, lid, cards, o: 0, v: 0, top: i === N - 1 })
+    seat = lid; seatPos = [0, GAP - SH + 0.002, D / 2 - 0.04]
+  })
+
+  // ---- state ----
+  const still = matchMedia('(prefers-reduced-motion:reduce)')
+  let open = -1, yaw = -0.42, yawT = -0.42, pitch = 0, pitchT = 0, last = 0, raf = 0, dead = false
+  const setOpen = (i) => { if (i === open) return; open = i; onOpen(i < 0 ? -1 : N - 1 - i); wake() }
+  const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x) }
+  const mix = (a, b, t) => a + (b - a) * t
+
+  const pose = () => F.forEach((f, i) => {
+    const o = f.o, lean = open >= 0 && i > open ? 1 : 0
+    f.lid.rotation.x = -(f.top ? 104 : 60) * rad * Math.max(0, o)
+    f.fan = mix(f.fan || 0, lean * 2.2 * rad, 0.12); if (i) f.g.rotation.x = -f.fan
+    f.cards.forEach((c, k) => {
+      const s = k - 1, p = ease((o - 0.38 - k * 0.05) / 0.52)
+      c.position.set(mix(s * 0.12, s * 1.38, p), mix(0.205 + k * 0.018, 0.24, p), mix(1 + s * 0.05, 1.22 + (k === 1 ? 0.14 : 0), p))
+      c.rotation.set(mix(0, (f.top ? 62 : 56) * rad, p), mix(s * 0.05, -s * 0.1, p), 0)
+    })
+  })
+
+  const fit = () => {
+    const r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return
+    gl.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); gl.setSize(r.width, r.height, false); cam.aspect = r.width / r.height
+    const lw = Math.max(1, r.width - PAD_X * 2), lh = Math.max(1, r.height - PAD_Y * 2)
+    const t = Math.tan((cam.fov / 2) * rad); cam.dist = Math.max(2.6 / t, 2.5 / (t * (lw / lh))) * (r.height / lh)
+    cam.clearViewOffset()
+    cam.updateProjectionMatrix(); wake()
+  }
+  const aim = () => {
+    const e = 23 * rad + pitch, d = cam.dist
+    cam.position.set(Math.sin(yaw) * Math.cos(e) * d, 2.0 + Math.sin(e) * d, Math.cos(yaw) * Math.cos(e) * d); cam.lookAt(0, 2.0, 0)
+  }
+
+  // ---- pointer ----
+  const ray = new THREE.Raycaster(), pt = new THREE.Vector2()
+  let over = false, drag = null
+  const pick = () => { ray.setFromCamera(pt, cam); const h = ray.intersectObjects(hits, false)[0]; return h ? h.object.userData.i : -1 }
+  const place = (e) => { const r = canvas.getBoundingClientRect(); pt.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2) }
+  const on = (t, ev, fn) => { t.addEventListener(ev, fn); return () => t.removeEventListener(ev, fn) }
+  const offs = [
+    on(host, 'pointermove', (e) => {
+      place(e)
+      if (drag) {
+        const dx = e.clientX - drag.x; if (Math.abs(dx) > 5 && Math.abs(dx) > Math.abs(e.clientY - drag.y)) drag.moved = true
+        if (drag.moved) { host.classList.add('drag'); yawT = Math.max(-1.15, Math.min(1.15, drag.yaw - dx * 0.007)) }
+        wake(); return
+      }
+      if (e.pointerType === 'mouse' || e.pointerType === 'pen') { over = true; pitchT = -pt.y * 0.06; wake() }
+    }),
+    // Nothing here touches wheel, trackpad, keyboard or touch-pan events, so the page scrolls
+    // normally over the pile. A drag only turns the pile once it is clearly sideways, and the
+    // pointer is captured only for mouse and pen: touch keeps its native vertical panning.
+    on(host, 'pointerdown', (e) => { place(e); drag = { x: e.clientX, y: e.clientY, yaw: yawT, moved: false }; if (e.pointerType !== 'touch') { try { host.setPointerCapture(e.pointerId) } catch { /* not capturable */ } } }),
+    on(host, 'pointerup', (e) => endDrag(e)),
+    on(host, 'pointercancel', (e) => endDrag(e)),
+    on(host, 'pointerleave', () => { over = false; host.classList.remove('on'); }),
+  ]
+  function endDrag(e) {
+    if (!drag) return
+    const tap = !drag.moved && e.type === 'pointerup'
+    drag = null; host.classList.remove('drag')
+    if (tap && e.pointerType === 'touch') { const i = pick(); setOpen(i === open ? -1 : i) }
+    wake()
+  }
+
+  // Hover follows the moving geometry. A short grace period stops flicker as folders swing past.
+  const hover = () => {
+    if (!over || drag) return
+    const i = pick(); host.classList.toggle('on', i >= 0)
+    if (i >= 0) setOpen(i)
+  }
+
+  // ---- loop: runs only while something is moving ----
+  const step = (dt) => {
+    let busy = 0
+    F.forEach((f, i) => {
+      const to = i === open ? 1 : 0
+      if (still.matches) { f.o = to; f.v = 0 } else for (let n = 0; n < 4; n++) { const h = dt / 4; f.v += ((to - f.o) * 95 - f.v * (to ? 12.5 : 17)) * h; f.o += f.v * h; if (f.o < 0) { f.o = 0; f.v *= -0.18 } }
+      busy += Math.abs(to - f.o) + Math.abs(f.v) * 0.1 + Math.abs((f.fan || 0) - (open >= 0 && i > open ? 2.2 * rad : 0))
+    })
+    const k = still.matches ? 1 : 1 - Math.exp(-dt * 9)
+    yaw += (yawT - yaw) * k; pitch += (pitchT - pitch) * k
+    return busy + Math.abs(yawT - yaw) + Math.abs(pitchT - pitch)
+  }
+  const frame = (t) => {
+    raf = 0; if (dead) return
+    const dt = Math.min(0.033, (t - last) / 1000 || 0.016); last = t
+    const busy = step(dt); pose(); aim(); scene.updateMatrixWorld(); cam.updateMatrixWorld(); hover(); gl.render(scene, cam)
+    if (busy > 0.0008) wake()
+  }
+  function wake() { if (!raf && !dead) raf = requestAnimationFrame(frame) }
+
+  const ro = new ResizeObserver(fit); ro.observe(host); fit()
+  setOpen(N - 1 - START_OPEN)
+
+  return {
+    setOpen: (si) => { over = false; setOpen(si < 0 ? -1 : N - 1 - si) },
+    destroy: () => {
+      dead = true; cancelAnimationFrame(raf); ro.disconnect(); offs.forEach((f) => f())
+      owned.forEach((o) => o.dispose?.())
+      scene.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose?.()) })
+      gl.dispose()
+    },
+  }
+}
+
+export default function FolderStack3D() {
+  const canvas = useRef(null)
+  const host = useRef(null)
+  const dwell = useRef(0) // hover intent: sweeping the pointer down the list must not open every folder it passes
+  const api = useRef(null)
+  const [open, setOpen] = useState(START_OPEN)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    // the labels and sheets are painted with the site font, so give it a moment to arrive
+    const go = () => {
+      if (cancelled) return
+      api.current = makeStack(host.current, canvas.current, setOpen)
+      if (!api.current) setFailed(true)
+    }
+    Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1200))]).then(go, go)
+    return () => { cancelled = true; clearTimeout(dwell.current); api.current?.destroy(); api.current = null }
+  }, [])
+
+  const keys = (e) => {
+    if (e.key === 'Escape') { api.current?.setOpen(-1); return }
+    // only for people steering with the keyboard: a mouse click leaves focus on a button too,
+    // and that must not swallow the arrow keys the page needs for scrolling
+    if (!e.target.matches?.(':focus-visible')) return
+    const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]
+    if (!d) return
+    const i = open < 0 ? (d > 0 ? 0 : SERVICES.length - 1) : open + d
+    if (i < 0 || i >= SERVICES.length) return // at either end, let the page scroll
+    e.preventDefault()
+    document.getElementById(`folder-btn-${i}`)?.focus({ preventScroll: true }); api.current?.setOpen(i)
+  }
+
+  return (
+    <div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-[minmax(250px,320px)_1fr]">
+      <style>{'.folder-stage{touch-action:pan-y;overscroll-behavior:auto;cursor:grab;outline:0}.folder-stage.on{cursor:pointer}.folder-stage.drag{cursor:grabbing}'}</style>
+      {/* left: the open folder in plain text (readable, and what a screen reader gets), then the list */}
+      <div className="order-2 md:order-1">
+        {/* every description sits in the same grid cell, so the cell is as tall as the longest one
+            and the buttons below it never move, whichever service is open */}
+        <aside aria-live="polite" className="grid">
+          {SERVICES.map((sv, i) => {
+            const l = LOOK[sv.id] || LOOK.web
+            return (
+              <div key={sv.id} aria-hidden={open !== i} style={{ gridArea: '1 / 1', visibility: open === i ? 'visible' : 'hidden', borderLeft: `4px solid ${l.color}`, paddingLeft: 16, alignSelf: 'start' }}>
+                <p style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#6b665f' }}>0{i + 1} / 0{SERVICES.length}</p>
+                <h3 className="mt-2 text-2xl" style={{ fontFamily: SANS, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.05, color: '#1f1d1a' }}>{sv.title}</h3>
+                <p className="mt-2 text-[14px] leading-relaxed" style={{ color: '#34312d' }}>{sv.blurb}</p>
+                {sv.scope && <p className="mt-2 text-[12px] leading-relaxed" style={{ color: '#6b665f' }}>{sv.scope}</p>}
+              </div>
+            )
+          })}
+        </aside>
+        <nav aria-label="Services" onKeyDown={keys} className="mt-4 flex flex-wrap gap-1 md:flex-col md:items-start">
+          {SERVICES.map((sv, i) => {
+            const l = LOOK[sv.id] || LOOK.web
+            return (
+              <button key={sv.id} id={`folder-btn-${i}`} type="button" aria-pressed={open === i}
+                onPointerEnter={(e) => { if (e.pointerType === 'mouse') { clearTimeout(dwell.current); dwell.current = setTimeout(() => api.current?.setOpen(i), 120) } }}
+                onPointerLeave={() => clearTimeout(dwell.current)}
+                onFocus={(e) => e.currentTarget.matches(':focus-visible') && api.current?.setOpen(i)}
+                onClick={() => { clearTimeout(dwell.current); api.current?.setOpen(i) }}
+                className="flex min-h-[40px] items-center gap-2 rounded-full px-3.5 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-[#1f1d1a]"
+                style={{ background: open === i ? '#1f1d1a' : 'transparent', color: open === i ? '#f3f2ed' : '#1f1d1a', fontFamily: SANS, fontWeight: 500, cursor: 'pointer' }}>
+                <i style={{ width: 16, height: 12, borderRadius: 2, background: l.color, boxShadow: 'inset 0 0 0 1px rgba(31,29,26,.25)', transform: open === i ? 'translateY(-2px) rotate(-10deg)' : 'none', transition: 'transform .2s' }} />
+                {sv.title}
+              </button>
+            )
+          })}
+        </nav>
+      </div>
+      {/* right: the pile, as tall as the screen allows once the heading is accounted for */}
+      <div ref={host} className="folder-stage relative order-1 md:order-2" style={{ height: STAGE_H }}>
+        <canvas ref={canvas} aria-hidden="true" className="absolute" style={{ left: -PAD_X, right: -PAD_X, top: -PAD_Y, bottom: -PAD_Y, width: `calc(100% + ${PAD_X * 2}px)`, height: `calc(100% + ${PAD_Y * 2}px)`, zIndex: 20, pointerEvents: 'none' }} />
+        {failed && <p className="absolute inset-0 grid place-items-center text-sm" style={{ color: '#6b665f' }}>This needs WebGL, which is unavailable in this browser.</p>}
+      </div>
+    </div>
+  )
+}

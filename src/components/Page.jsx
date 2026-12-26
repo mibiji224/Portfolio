@@ -9,7 +9,7 @@ import {
 import { SERVICES, PROJECT_TAGS, PROCESS, STACK, ABOUT, ALSO_BRINGS } from '../data/services'
 import { SANS, MONO } from '../lib/fonts'
 import ProjectModal from './ProjectModal'
-import { sound, sfx, useMuted } from '../lib/sound'
+import { sound, useMuted } from '../lib/sound'
 
 gsap.registerPlugin(ScrollTrigger, DrawSVGPlugin)
 
@@ -51,15 +51,15 @@ function useContent() {
 }
 
 // ---- small pieces -------------------------------------------------------------------------
-function Section({ id, n, name, title, lead, children, flush }) {
+function Section({ id, n, name, title, lead, children, flush, compact }) {
   return (
-    <section id={id} className={`relative mx-auto w-full max-w-6xl px-6 pt-20 md:pt-28 ${flush ? 'pb-0' : 'pb-20 md:pb-28'}`} style={{ scrollMarginTop: 40 }}>
-      <header className={flush ? 'mb-6' : 'mb-12 md:mb-16'} data-reveal>
+    <section id={id} className={`relative mx-auto w-full max-w-6xl px-6 ${compact ? 'pt-14 md:pt-16' : 'pt-20 md:pt-28'} ${flush ? 'pb-0' : 'pb-20 md:pb-28'}`} style={{ scrollMarginTop: 40 }}>
+      <header className={compact ? 'mb-3' : flush ? 'mb-6' : 'mb-12 md:mb-16'} data-reveal>
         <p style={label}>{n} — {name}</p>
-        <h2 className="mt-4 max-w-4xl text-4xl md:text-6xl" style={h}>{title}</h2>
-        {lead && <p className="mt-5 max-w-2xl text-[17px] leading-relaxed" style={{ color: SOFT }}>{lead}</p>}
+        <h2 className={`${compact ? 'mt-2 text-3xl md:text-4xl' : 'mt-4 text-4xl md:text-6xl'} max-w-4xl`} style={h}>{title}</h2>
+        {lead && <p className={`${compact ? 'mt-2 text-[15px]' : 'mt-5 text-[17px]'} max-w-2xl leading-relaxed`} style={{ color: SOFT }}>{lead}</p>}
         {/* a pencil rule that draws itself as the section arrives */}
-        <svg className="rule mt-8 block w-full" height="6" viewBox="0 0 1000 6" preserveAspectRatio="none" fill="none" aria-hidden="true">
+        <svg className={`rule block w-full ${compact ? 'mt-4' : 'mt-8'}`} height="6" viewBox="0 0 1000 6" preserveAspectRatio="none" fill="none" aria-hidden="true">
           <path d="M0 3 L1000 3" stroke={PENCIL} strokeWidth="1" strokeOpacity="0.7" vectorEffect="non-scaling-stroke" />
         </svg>
       </header>
@@ -108,54 +108,25 @@ function Nav() {
   )
 }
 
-// One shared filter that weaves a linen canvas: fine vertical threads crossed by fine horizontal
-// ones, lit from the upper left so each thread has a bright and a shaded side.
-function CanvasDefs() {
-  return (
-    <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute' }}>
-      <filter id="canvas-weave" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="0.95 0.14" numOctaves="2" seed="4" result="vertical" />
-        <feTurbulence type="fractalNoise" baseFrequency="0.14 0.95" numOctaves="2" seed="9" result="horizontal" />
-        <feComposite in="vertical" in2="horizontal" operator="arithmetic" k1="0" k2="0.5" k3="0.5" k4="0" result="threads" />
-        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="grain" />
-        <feComposite in="threads" in2="grain" operator="arithmetic" k1="0" k2="0.82" k3="0.18" k4="0" result="height" />
-        <feDiffuseLighting in="height" lightingColor="#ffffff" surfaceScale="1.05" diffuseConstant="1.2">
-          <feDistantLight azimuth="225" elevation="58" />
-        </feDiffuseLighting>
-      </filter>
-    </svg>
-  )
-}
+// the services: a 3D pile of folders, one per service. Loaded on demand: three.js is heavy.
+const FolderStack3D = lazy(() => import('./FolderStack3D'))
 
-// a service, presented as a stretched painting canvas: a plain gesso ground, the linen weave
-// over it, and the depth of the stretcher bars
-function ServiceCard({ s, i = 0 }) {
+function ServiceStack() {
+  const [near, setNear] = useState(false)
+  const box = useRef(null)
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); io.disconnect() } }, { rootMargin: '600px' })
+    io.observe(box.current)
+    return () => io.disconnect()
+  }, [])
   return (
-    <article className="relative flex flex-col p-8" data-reveal onPointerEnter={(e) => e.pointerType === 'mouse' && sfx.hover(i)}
-      style={{
-        background: '#f8f5ed',
-        boxShadow: [
-          '1px 1px 0 #e6e0d0', '2px 2px 0 #ded8c6', '3px 3px 0 #d6cfbc', '4px 4px 0 #cdc6b2', '5px 6px 0 #c4bda8',
-          '16px 22px 30px -8px rgba(31,29,26,0.30)',
-          'inset 0 0 0 1px rgba(255,255,255,0.7)', 'inset 0 0 26px rgba(87,83,79,0.16)',
-        ].join(', '),
-      }}>
-      {/* the linen weave, multiplied into the ground so the threads show through it */}
-      <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" style={{ mixBlendMode: 'multiply', opacity: 0.5 }}>
-        <rect width="100%" height="100%" fill="#fff" filter="url(#canvas-weave)" />
-      </svg>
-      <div className="relative">
-        <p style={label}>0{i + 1}</p>
-        <h3 className="mt-3 text-2xl md:text-3xl" style={h}>{s.title}</h3>
-        <p className="mt-3 text-[15px] leading-relaxed" style={{ color: '#34312d' }}>{s.blurb}</p>
-        {s.scope && <p className="mt-3 text-[13px] leading-relaxed" style={{ color: SOFT }}>{s.scope}</p>}
-        <ul className="mt-6 space-y-1.5 text-[14px]" style={{ color: '#34312d' }}>
-          {s.delivers.map((d) => <li key={d} className="flex gap-3"><span aria-hidden="true" style={{ color: PASTELS[1] }}>—</span>{d}</li>)}
-        </ul>
-        <div className="mt-5 flex flex-wrap gap-2">{s.stack.map((t, k) => <Tag key={t} i={k}>{t}</Tag>)}</div>
-        {s.proof && <p className="mt-5" style={label}>Seen in: {s.proof.join(', ')}</p>}
-      </div>
-    </article>
+    <div ref={box} style={{ minHeight: 'clamp(460px, calc(100svh - 240px), 780px)' }}>
+      {near && (
+        <Suspense fallback={<p style={{ ...label, textAlign: 'center', paddingTop: 120 }}>Stacking the folders…</p>}>
+          <FolderStack3D />
+        </Suspense>
+      )}
+    </div>
   )
 }
 
@@ -241,8 +212,6 @@ function Contact() {
 export default function Page() {
   const root = useRef(null)
   const c = useContent()
-  const core = SERVICES.filter((s) => s.tier === 'core')
-  const more = SERVICES.filter((s) => s.tier === 'more')
   const code = c.projects.filter((p) => p.category === 'development')
   const shelves = useMemo(() => [
     { id: 'dev', kind: 'dev', title: 'Software development', blurb: 'Apps and sites, built end to end',
@@ -290,11 +259,9 @@ export default function Page() {
     <main ref={root} className="relative" style={{ color: INK, fontFamily: SANS, overflowX: 'clip' }}>
       <Nav />
 
-      <Section id="services" n="01" name="Services" title="What I can build for you"
+      <Section id="services" compact n="01" name="Services" title="What I can build for you"
         lead="Software and web development come first. Design, mobile and AI build on them.">
-        <CanvasDefs />
-        <div className="grid gap-10 md:grid-cols-3">{core.map((s, i) => <ServiceCard key={s.id} s={s} i={i} />)}</div>
-        <div className="mt-10 grid gap-10 md:grid-cols-3">{more.map((s, i) => <ServiceCard key={s.id} s={s} i={i + core.length} />)}</div>
+        <ServiceStack />
       </Section>
 
       <Section id="work" flush n="02" name="Selected work" title="Things I have built" lead="Each project is tagged with the services it shows.">
