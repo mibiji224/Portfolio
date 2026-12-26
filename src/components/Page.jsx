@@ -58,10 +58,12 @@ function Section({ id, n, name, title, lead, children, flush, compact }) {
         <p style={label}>{n} — {name}</p>
         <h2 className={`${compact ? 'mt-2 text-3xl md:text-4xl' : 'mt-4 text-4xl md:text-6xl'} max-w-4xl`} style={h}>{title}</h2>
         {lead && <p className={`${compact ? 'mt-2 text-[15px]' : 'mt-5 text-[17px]'} max-w-2xl leading-relaxed`} style={{ color: SOFT }}>{lead}</p>}
-        {/* a pencil rule that draws itself as the section arrives */}
-        <svg className={`rule block w-full ${compact ? 'mt-4' : 'mt-8'}`} height="6" viewBox="0 0 1000 6" preserveAspectRatio="none" fill="none" aria-hidden="true">
-          <path d="M0 3 L1000 3" stroke={PENCIL} strokeWidth="1" strokeOpacity="0.7" vectorEffect="non-scaling-stroke" />
-        </svg>
+        {/* a pencil rule that draws itself as the section arrives (not in the compact header) */}
+        {!compact && (
+          <svg className="rule mt-8 block w-full" height="6" viewBox="0 0 1000 6" preserveAspectRatio="none" fill="none" aria-hidden="true">
+            <path d="M0 3 L1000 3" stroke={PENCIL} strokeWidth="1" strokeOpacity="0.7" vectorEffect="non-scaling-stroke" />
+          </svg>
+        )}
       </header>
       {children}
     </section>

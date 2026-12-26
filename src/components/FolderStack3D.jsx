@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import * as THREE from 'three'
 import { SERVICES } from '../data/services'
 import { SANS, MONO } from '../lib/fonts'
@@ -16,6 +17,7 @@ const LOOK = {
 }
 const INK = '#35091f'
 const START_OPEN = 2
+export const SHIFT = 0.07 // how far the pile is moved right, as a share of the stage width
 export const PAD_X = 90
 export const PAD_Y = 130
 export const STAGE_H = 'clamp(460px, calc(100svh - 240px), 780px)'
@@ -83,7 +85,7 @@ function drawSheet(s, look, n, k) {
 // The canvas is drawn larger than the box it sits in (PAD_X / PAD_Y on every side) and floats above
 // the rest of the section, so the pile is never cut off by its own frame. The camera is scaled to
 // match, so the pile keeps the size it would have in the plain box. Pointer events go to `host`.
-function makeStack(host, canvas, onOpen) {
+function makeStack(host, canvas, onOpen, onCard) {
   let gl
   try { gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }) } catch { return null }
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap
@@ -170,13 +172,14 @@ function makeStack(host, canvas, onOpen) {
     block.position.set(0.03, 0.12, -0.04); block.rotation.y = 0.008
     const cards = [0, 1, 2].map((k) => {
       const c = new THREE.Group(); g.add(c)
-      const tex = own(drawSheet(s, look, i, k))
-      mesh(cardG, [cream, cream, own(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 })), cream, cream, cream], c, i).position.z = -1
+      const tex = own(drawSheet(s, look, N - 1 - i, k))
+      const cm = mesh(cardG, [cream, cream, own(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 })), cream, cream, cream], c, i)
+      cm.position.z = -1; cm.userData.card = k // a click on a sheet opens it in the modal
       return c
     })
     const lid = new THREE.Group(); lid.position.set(0, SH, -D / 2 + 0.04); g.add(lid)
     mesh(lidG, mat, lid, i).position.z = D / 2 - 0.06
-    F.push({ g, lid, cards, o: 0, v: 0, top: i === N - 1 })
+    F.push({ g, lid, cards, tab, spine, block, baseZ: g.position.z, baseY: g.position.y, o: 0, v: 0, top: i === N - 1 })
     seat = lid; seatPos = [0, GAP - SH + 0.002, D / 2 - 0.04]
   })
 
@@ -191,6 +194,23 @@ function makeStack(host, canvas, onOpen) {
     const o = f.o, lean = open >= 0 && i > open ? 1 : 0
     f.lid.rotation.x = -(f.top ? 104 : 60) * rad * Math.max(0, o)
     f.fan = mix(f.fan || 0, lean * 2.2 * rad, 0.12); if (i) f.g.rotation.x = -f.fan
+    // A folder riding on an open lid is tipped back with it, so its tall back (the spine and the
+    // lid, 0.3 high) leans out past the lid's hinge edge and shows as a stray band of that
+    // folder's colour. While it rides, its back is lowered to a thin edge (positions and heights
+    // only, nothing is scaled around a rotation, so nothing shears), and its tab tucks in.
+    const k = Math.min(1, (f.fan || 0) / (2.2 * rad))
+    const sh = mix(SH, 0.07, k)
+    f.lid.position.y = sh
+    f.spine.position.y = sh / 2 + T / 2
+    f.spine.scale.y = sh / SH
+    f.block.scale.y = mix(1, 0.3, k); f.block.position.y = mix(0.12, 0.07, k)
+    f.tab.scale.setScalar(Math.max(0.0001, 1 - k * 1.15))
+    // and it slides a little way up the lid, so its back edge and rounded spine sit inside the
+    // hinge edge instead of poking out below it
+    if (i) f.g.position.z = f.baseZ + 0.2 * k
+    // the folder tilts about its middle, which would drop its back edge through the lid (the stray
+    // band of its colour on the lid's face), so it is lifted by what the tilt takes away
+    if (i) f.g.position.y = f.baseY + 0.075 * k
     f.cards.forEach((c, k) => {
       const s = k - 1, p = ease((o - 0.38 - k * 0.05) / 0.52)
       c.position.set(mix(s * 0.12, s * 1.38, p), mix(0.205 + k * 0.018, 0.24, p), mix(1 + s * 0.05, 1.22 + (k === 1 ? 0.14 : 0), p))
@@ -203,7 +223,8 @@ function makeStack(host, canvas, onOpen) {
     gl.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); gl.setSize(r.width, r.height, false); cam.aspect = r.width / r.height
     const lw = Math.max(1, r.width - PAD_X * 2), lh = Math.max(1, r.height - PAD_Y * 2)
     const t = Math.tan((cam.fov / 2) * rad); cam.dist = Math.max(2.6 / t, 2.5 / (t * (lw / lh))) * (r.height / lh)
-    cam.clearViewOffset()
+    // nudge the pile to the right (a negative offset moves the picture right)
+    cam.setViewOffset(r.width, r.height, -Math.round(lw * SHIFT), 0, r.width, r.height)
     cam.updateProjectionMatrix(); wake()
   }
   const aim = () => {
@@ -214,7 +235,8 @@ function makeStack(host, canvas, onOpen) {
   // ---- pointer ----
   const ray = new THREE.Raycaster(), pt = new THREE.Vector2()
   let over = false, drag = null
-  const pick = () => { ray.setFromCamera(pt, cam); const h = ray.intersectObjects(hits, false)[0]; return h ? h.object.userData.i : -1 }
+  const hit = () => { ray.setFromCamera(pt, cam); return ray.intersectObjects(hits, false)[0]?.object.userData }
+  const pick = () => hit()?.i ?? -1
   const place = (e) => { const r = canvas.getBoundingClientRect(); pt.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2) }
   const on = (t, ev, fn) => { t.addEventListener(ev, fn); return () => t.removeEventListener(ev, fn) }
   const offs = [
@@ -239,7 +261,12 @@ function makeStack(host, canvas, onOpen) {
     if (!drag) return
     const tap = !drag.moved && e.type === 'pointerup'
     drag = null; host.classList.remove('drag')
-    if (tap && e.pointerType === 'touch') { const i = pick(); setOpen(i === open ? -1 : i) }
+    if (tap) {
+      const h = hit()
+      // a sheet standing up out of the open folder: expand it
+      if (h && h.card !== undefined && h.i === open && F[open].o > 0.75) { onCard(N - 1 - h.i, h.card); wake(); return }
+      if (e.pointerType === 'touch') setOpen(!h || h.i === open ? -1 : h.i)
+    }
     wake()
   }
 
@@ -291,13 +318,14 @@ export default function FolderStack3D() {
   const api = useRef(null)
   const [open, setOpen] = useState(START_OPEN)
   const [failed, setFailed] = useState(false)
+  const [modal, setModal] = useState(null) // the service whose sheet was clicked
 
   useEffect(() => {
     let cancelled = false
     // the labels and sheets are painted with the site font, so give it a moment to arrive
     const go = () => {
       if (cancelled) return
-      api.current = makeStack(host.current, canvas.current, setOpen)
+      api.current = makeStack(host.current, canvas.current, setOpen, (i, k) => setModal({ i, k }))
       if (!api.current) setFailed(true)
     }
     Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1200))]).then(go, go)
@@ -358,8 +386,50 @@ export default function FolderStack3D() {
       {/* right: the pile, as tall as the screen allows once the heading is accounted for */}
       <div ref={host} className="folder-stage relative order-1 md:order-2" style={{ height: STAGE_H }}>
         <canvas ref={canvas} aria-hidden="true" className="absolute" style={{ left: -PAD_X, right: -PAD_X, top: -PAD_Y, bottom: -PAD_Y, width: `calc(100% + ${PAD_X * 2}px)`, height: `calc(100% + ${PAD_Y * 2}px)`, zIndex: 20, pointerEvents: 'none' }} />
+        {modal && <ServiceModal s={SERVICES[modal.i]} look={LOOK[SERVICES[modal.i].id] || LOOK.web} n={modal.i} onClose={() => setModal(null)} />}
         {failed && <p className="absolute inset-0 grid place-items-center text-sm" style={{ color: '#6b665f' }}>This needs WebGL, which is unavailable in this browser.</p>}
       </div>
     </div>
+  )
+}
+
+// A service opened from its sheet: everything the three sheets say, at reading size.
+function ServiceModal({ s, look, n, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
+  }, [onClose])
+  const head = { fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#6b665f' }
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={s.title} onClick={onClose}
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ background: 'rgba(31,29,26,0.55)', backdropFilter: 'blur(4px)', fontFamily: SANS }}>
+      <div onClick={(e) => e.stopPropagation()} className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto" style={{ background: '#fffdf8', color: '#1f1d1a', borderRadius: 6, boxShadow: '0 30px 80px -20px rgba(0,0,0,0.5)' }}>
+        <button type="button" onClick={onClose} aria-label="Close" autoFocus className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-lg border bg-[rgba(252,251,247,0.94)] shadow-sm transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(31,29,26,0.6)]" style={{ borderColor: 'rgba(31,29,26,0.16)', color: look.text === '#ffffff' ? '#1f1d1a' : look.text }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+        </button>
+        <div style={{ background: look.color, color: look.text, padding: '28px 32px 24px' }}>
+          <p style={{ ...head, color: 'inherit', opacity: 0.8 }}>0{n + 1} / 0{SERVICES.length}</p>
+          <h3 className="mt-2 text-3xl md:text-4xl" style={{ fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.05 }}>{s.title}</h3>
+        </div>
+        <div className="p-8">
+          <p className="text-[16px] leading-relaxed" style={{ color: '#34312d' }}>{s.blurb}</p>
+          {s.scope && <p className="mt-3 text-[13px] leading-relaxed" style={{ color: '#6b665f' }}>{s.scope}</p>}
+          <p className="mt-7" style={head}>What you get</p>
+          <ul className="mt-3 space-y-2 text-[15px]">
+            {s.delivers.map((d) => <li key={d} className="flex gap-3"><i aria-hidden="true" className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ background: look.color, boxShadow: 'inset 0 0 0 1px rgba(31,29,26,.25)' }} />{d}</li>)}
+          </ul>
+          <p className="mt-7" style={head}>Built with</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {s.stack.map((x) => <span key={x} className="rounded-full px-3 py-1 text-[13px]" style={{ background: look.paper, fontWeight: 600 }}>{x}</span>)}
+          </div>
+          {s.proof && <><p className="mt-7" style={head}>Seen in</p><p className="mt-2 text-[15px]">{s.proof.join(', ')}</p></>}
+          <a href="#contact" onClick={onClose} className="mt-8 inline-block border px-4 py-2 text-[14px] transition-colors hover:bg-[#1f1d1a] hover:text-[#f3f2ed]" style={{ borderColor: '#1f1d1a', fontWeight: 500 }}>Start a project</a>
+        </div>
+      </div>
+    </div>,
+    document.body,
   )
 }
