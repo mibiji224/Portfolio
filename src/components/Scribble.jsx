@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { hand } from '../lib/hand'
 import { intro } from '../lib/intro'
+import { pencilLine } from '../lib/pencilLine'
 
 // graphite: a cool mid-grey, lighter than the near-black text so the two never blend
 const GRAPHITE = '#7b7f8a'
@@ -141,7 +142,11 @@ export default function Scribble({ rootRef }) {
         if (go) {
           const next = Math.min(1, f + (SPEED * dt) / Math.max(1, len))
           const pt = p.getPointAtLength(next * len)
-          if (pt.y <= limit) f = next // otherwise the pencil waits at the edge of the screen
+          if (pt.y <= limit) {
+            // the pencil is down and moving: its direction is read off the line itself
+            const a2 = p.getPointAtLength(Math.min(1, next + 0.004) * len)
+            f = next; pencilLine.touch(0.85, Math.atan2(a2.y - pt.y, a2.x - pt.x))
+          } // otherwise the pencil waits at the edge of the screen, silent
           busy = true; active = k
         }
         frac.current[k] = f

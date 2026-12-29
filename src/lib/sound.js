@@ -83,6 +83,14 @@ export const sfx = {
     kit.tap.triggerAttackRelease('64n', undefined, 0.5)
     kit.knock.triggerAttackRelease('G2', '64n', undefined, 0.35)
   },
+  // a folder has swung open: a two-note chime that climbs a step higher for each service, so moving
+  // down the list plays a little rising phrase
+  chime(i = 0) {
+    if (!live()) return
+    const t = kit.Tone.now(), k = ((i % 6) + 6) % 6
+    kit.bell.triggerAttackRelease(SCALE[k], '8n', t, 0.3)
+    kit.bell.triggerAttackRelease(SCALE[k + 2], '8n', t + 0.09, 0.22)
+  },
   // the ring has turned to a new project
   tick() {
     if (!live()) return

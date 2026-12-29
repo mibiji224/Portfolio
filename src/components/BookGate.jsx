@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import gsap from 'gsap'
 import { sound } from '../lib/sound'
+import { music } from '../lib/music'
 import { SANS } from '../lib/fonts'
 
 /*
@@ -13,7 +14,7 @@ import { SANS } from '../lib/fonts'
 const SERIF = 'Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif'
 const GILT_A = '#f4dc92', GILT_B = '#b88a38'
 const LEATHER = '#5b2430'
-const TITLE = ['Archive of', 'Curiosities']
+const TITLE = ['The Curious', 'Compendium']
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')] }
 let seed = 11
@@ -39,14 +40,16 @@ const coverTex = () => leather(720, 1040, (g) => {
     g.save(); g.translate(x, y); g.rotate((r * Math.PI) / 2); g.lineWidth = 4
     P(g, 'M24 24C40 110 100 60 74 40S36 90 120 130M24 24C110 40 60 100 40 74S90 36 130 120'); g.beginPath(); g.arc(0, 0, 11, 0, 7); g.fill(); g.restore()
   }
-  g.font = `600 26px ${SERIF}`; spaced(g, 'VOLUME  I', 360, 190, 9)
-  g.textAlign = 'center'; g.font = `italic 700 78px ${SERIF}`; g.fillText(TITLE[0], 360, 300, 480); g.font = `700 86px ${SERIF}`; g.fillText(TITLE[1], 360, 392, 500)
+  g.font = `600 26px ${SERIF}`; spaced(g, 'VOLUME  I', 360, 170, 9)
+  g.textAlign = 'center'; g.font = `italic 700 78px ${SERIF}`; g.fillText(TITLE[0], 360, 292, 480); g.font = `700 86px ${SERIF}`; g.fillText(TITLE[1], 360, 384, 500)
   // a compass rose
-  g.save(); g.translate(360, 548); g.lineWidth = 3; for (const r of [128, 112]) { g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke() }
+  g.save(); g.translate(360, 562); g.lineWidth = 3; for (const r of [128, 112]) { g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke() }
   for (let i = 0; i < 16; i++) { const a = (i * Math.PI) / 8, big = i % 2 === 0, r1 = big ? 120 : 80; g.beginPath(); g.moveTo(Math.cos(a) * 18, Math.sin(a) * 18); g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); g.stroke() }
   P(g, 'M0-118L16-16L118 0L16 16L0 118L-16 16L-118 0L-16-16Z', 1); g.restore()
-  g.textAlign = 'center'; g.font = `italic 27px ${SERIF}`; g.fillText('being a collection of works, wonders', 360, 724); g.fillText('and small adventures', 360, 760)
-  g.font = `600 28px ${SERIF}`; spaced(g, 'DESIREE  SORONIO', 360, 812, 7)
+  // "A collection of works, wonders, and little adventures by Desiree Soronio."
+  g.textAlign = 'center'; g.font = `italic 27px ${SERIF}`
+  g.fillText('A collection of works, wonders,', 360, 722); g.fillText('and little adventures by', 360, 758)
+  g.font = `600 30px ${SERIF}`; spaced(g, 'DESIREE  SORONIO', 360, 812, 7)
 })
 const spineTex = () => leather(256, 1024, (g) => {
   for (const y of [90, 130, 500, 540, 900, 940]) { g.lineWidth = y === 500 || y === 540 ? 4 : 3; g.beginPath(); g.moveTo(14, y); g.lineTo(242, y); g.stroke() }
@@ -73,9 +76,25 @@ function openSound() {
     f.type = 'bandpass'; f.Q.value = 7; f.frequency.setValueAtTime(260, at); f.frequency.exponentialRampToValueAtTime(820, at + 1.2)
     gA.gain.setValueAtTime(0.0001, at); gA.gain.exponentialRampToValueAtTime(0.16, at + 0.25); gA.gain.exponentialRampToValueAtTime(0.0001, at + 1.3)
     creak.connect(f).connect(gA).connect(ctx.destination); creak.start(at)
-    const hush = noise(0.9), hf = ctx.createBiquadFilter(), hg = ctx.createGain()
-    hf.type = 'highpass'; hf.frequency.value = 2600; hg.gain.setValueAtTime(0.0001, at + 1.1); hg.gain.exponentialRampToValueAtTime(0.1, at + 1.35); hg.gain.exponentialRampToValueAtTime(0.0001, at + 2.0)
-    hush.connect(hf).connect(hg).connect(ctx.destination); hush.start(at + 1.1)
+    // pages: two smooth, soft sweeps, like a page turning slowly through the air as the cover swings
+    // over and again as the camera dives in. Soft noise (the harsh top end taken off), a gentle band
+    // that glides upward, and a smooth bell-shaped loudness with no chop and no click.
+    const softNoise = (dur) => { // pinkish: each sample leans on the last, so it is round rather than hissy
+      const b = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate), d = b.getChannelData(0); let last = 0
+      for (let i = 0; i < d.length; i++) { last = last * 0.82 + (Math.random() * 2 - 1) * 0.18; d[i] = last * 3.2 }
+      const s = ctx.createBufferSource(); s.buffer = b; return s
+    }
+    const bell = new Float32Array(64).map((_, i) => Math.pow(Math.sin((i / 63) * Math.PI), 2))
+    const sweep = (when, dur, level, from, to) => {
+      const n = softNoise(dur + 0.1), bp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain()
+      bp.type = 'bandpass'; bp.Q.value = 0.7
+      bp.frequency.setValueAtTime(from, when); bp.frequency.exponentialRampToValueAtTime(to, when + dur)
+      lp.type = 'lowpass'; lp.frequency.value = 3200
+      g.gain.setValueAtTime(0, when); g.gain.setValueCurveAtTime(bell.map((v) => v * level), when, dur)
+      n.connect(bp).connect(lp).connect(g).connect(ctx.destination); n.start(when)
+    }
+    sweep(at + 0.9, 0.7, 0.2, 650, 2100)
+    sweep(at + 1.8, 0.55, 0.16, 800, 2300)
     const o = ctx.createOscillator(), og = ctx.createGain()
     o.frequency.setValueAtTime(110, at + 1.3); o.frequency.exponentialRampToValueAtTime(42, at + 1.55); og.gain.setValueAtTime(0.0001, at + 1.3); og.gain.exponentialRampToValueAtTime(0.3, at + 1.32); og.gain.exponentialRampToValueAtTime(0.0001, at + 1.7)
     o.connect(og).connect(ctx.destination); o.start(at + 1.3); o.stop(at + 1.8)
@@ -191,6 +210,7 @@ export default function BookGate({ onOpen, onDone }) {
         this.busy = true; setOpening(true)
         sound.setMuted(!withSound)
         if (withSound) openSound()
+        music.start() // (it stays silent if sound is off, and starts if it is switched on later)
         // the introduction starts only when the page behind is revealed
         const fade = () => { onOpen?.(); gsap.to(wrap.current, { opacity: 0, duration: 0.9, ease: 'power1.inOut', onComplete: () => onDone?.() }) }
         if (reduce) { fade(); return }

@@ -3,7 +3,9 @@ import * as THREE from 'three'
 import gsap from 'gsap'
 import { SANS, MONO } from '../lib/fonts'
 import { sfx } from '../lib/sound'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import BookStack3D from './BookStack3D'
+import { spine as hardboundSpine, pickMark, BANDS as SPINE_BANDS } from '../lib/hardbound'
 
 /*
  * The projects, as a shelf of books you can pick up.
@@ -96,42 +98,155 @@ const canvasOf = (w, h) => {
   return c
 }
 
-function woodTexture() {
-  const c = canvasOf(1024, 256)
+// A richer wood: long grain lines that wander and thin out, tight growth rings, pores, medullary
+// flecks and a faint sheen, on a plank wide enough that the repeat does not show.
+function woodTextureV2() {
+  const W = 2048, H = 512
+  const c = canvasOf(W, H)
   const g = c.getContext('2d')
-  const base = g.createLinearGradient(0, 0, 0, 256)
-  base.addColorStop(0, '#c39a6b'); base.addColorStop(0.48, '#ae8156'); base.addColorStop(1, '#c49b6c')
-  g.fillStyle = base
-  g.fillRect(0, 0, 1024, 256)
-  const r = seeded(7)
-  for (let i = 0; i < 220; i++) {
-    const y = r() * 256
-    const wave = 1 + r() * 5
-    g.strokeStyle = `rgba(${r() > 0.55 ? '77,48,27' : '244,205,151'},${0.025 + r() * 0.075})`
-    g.lineWidth = 0.45 + r() * 2.2
-    g.beginPath(); g.moveTo(0, y)
-    for (let x = 0; x <= 1024; x += 64) g.lineTo(x, y + Math.sin(x / 120 + i) * wave + (r() - 0.5) * 4)
+  const base = g.createLinearGradient(0, 0, 0, H)
+  base.addColorStop(0, '#c2975f'); base.addColorStop(0.3, '#b48a56'); base.addColorStop(0.62, '#c39a63'); base.addColorStop(1, '#ad8350')
+  g.fillStyle = base; g.fillRect(0, 0, W, H)
+  const r = seeded(21)
+  // broad tonal drift, as in a real board
+  for (let i = 0; i < 26; i++) {
+    const y = r() * H, h = 18 + r() * 70
+    const q = g.createLinearGradient(0, y - h, 0, y + h)
+    const dark = r() > 0.5
+    q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(0.5, dark ? `rgba(70,42,20,${0.05 + r() * 0.08})` : `rgba(255,222,170,${0.05 + r() * 0.07})`); q.addColorStop(1, 'rgba(0,0,0,0)')
+    g.fillStyle = q; g.fillRect(0, y - h, W, h * 2)
+  }
+  // the grain: hundreds of fine lines that follow gentle, shared undulations
+  for (let i = 0; i < 700; i++) {
+    const y0 = r() * H, amp = 2 + r() * 14, ph = r() * 9, fr = 0.0025 + r() * 0.004
+    g.strokeStyle = `rgba(${r() > 0.5 ? '70,42,22' : '238,200,148'},${0.03 + r() * 0.1})`
+    g.lineWidth = 0.4 + r() * 1.7
+    g.beginPath()
+    const x0 = r() * W * 0.4, x1 = x0 + W * (0.5 + r() * 0.7)
+    for (let x = x0; x <= x1; x += 32) g.lineTo(x, y0 + Math.sin(x * fr + ph) * amp + Math.sin(x * fr * 3.1 + ph * 2) * amp * 0.25 + (r() - 0.5) * 1.2)
     g.stroke()
   }
-  // A few quiet knots keep the grain organic without making the cabinet look distressed.
-  for (let i = 0; i < 4; i++) {
-    const x = 100 + r() * 824, y = 20 + r() * 216
-    g.save(); g.translate(x, y); g.scale(1.8, 0.55)
-    for (let ring = 0; ring < 4; ring++) {
-      g.strokeStyle = `rgba(76,49,30,${0.08 - ring * 0.012})`; g.lineWidth = 1.2
-      g.beginPath(); g.ellipse(0, 0, 3 + ring * 4, 2 + ring * 3, 0, 0, Math.PI * 2); g.stroke()
+  // a cathedral figure or two, the arches that flat-sawn boards show
+  for (let k = 0; k < 2; k++) {
+    const cx = 250 + r() * (W - 500), cy = 60 + r() * (H - 120)
+    for (let ring = 0; ring < 9; ring++) {
+      g.strokeStyle = `rgba(86,54,28,${0.1 - ring * 0.009})`; g.lineWidth = 1.1
+      g.beginPath(); g.ellipse(cx, cy, 70 + ring * 26, 12 + ring * 9, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke()
     }
-    g.restore()
   }
-  const vignette = g.createLinearGradient(0, 0, 1024, 0)
-  vignette.addColorStop(0, 'rgba(59,37,23,0.11)'); vignette.addColorStop(0.16, 'rgba(255,255,255,0)')
-  vignette.addColorStop(0.84, 'rgba(255,255,255,0)'); vignette.addColorStop(1, 'rgba(59,37,23,0.11)')
-  g.fillStyle = vignette; g.fillRect(0, 0, 1024, 256)
+  // pores: short dark dashes along the grain
+  for (let i = 0; i < 3600; i++) {
+    const x = r() * W, y = r() * H
+    g.strokeStyle = `rgba(52,30,14,${0.05 + r() * 0.13})`; g.lineWidth = 0.6 + r() * 0.8
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + 3 + r() * 9, y + (r() - 0.5) * 0.8); g.stroke()
+  }
+  // a knot, quietly
+  { const x = 300 + r() * 1400, y = 90 + r() * 330
+    g.save(); g.translate(x, y); g.scale(2.2, 0.62)
+    for (let ring = 0; ring < 7; ring++) { g.strokeStyle = `rgba(66,40,20,${0.2 - ring * 0.025})`; g.lineWidth = 1.4; g.beginPath(); g.ellipse(0, 0, 3 + ring * 4.5, 2.5 + ring * 3.4, 0, 0, Math.PI * 2); g.stroke() }
+    g.fillStyle = 'rgba(52,30,14,0.45)'; g.beginPath(); g.ellipse(0, 0, 3.5, 2.6, 0, 0, Math.PI * 2); g.fill(); g.restore() }
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.anisotropy = 4
+  t.anisotropy = 8
   return t
+}
+
+// The back of the cabinet: tongue-and-groove planks, each its own tone, with dark grooves between.
+function plankTexture() {
+  const S = 1024, n = 8, pw = S / n
+  const c = canvasOf(S, S)
+  const g = c.getContext('2d')
+  const r = seeded(33)
+  for (let i = 0; i < n; i++) {
+    const x = i * pw
+    const tone = 128 + r() * 22
+    g.fillStyle = `rgb(${tone + 20},${tone - 14},${tone - 52})`; g.fillRect(x, 0, pw, S)
+    for (let k = 0; k < 90; k++) {
+      const gx = x + 4 + r() * (pw - 8), len = 160 + r() * 520, y0 = r() * S
+      g.strokeStyle = `rgba(${r() > 0.5 ? '58,34,16' : '218,176,122'},${0.04 + r() * 0.1})`; g.lineWidth = 0.5 + r() * 1.5
+      g.beginPath()
+      for (let y = y0; y < y0 + len; y += 24) g.lineTo(gx + Math.sin(y * 0.01 + k) * 2.2, y)
+      g.stroke()
+    }
+    // the groove: a dark line with a lit lip beside it
+    g.fillStyle = 'rgba(30,16,6,0.62)'; g.fillRect(x, 0, 3, S)
+    g.fillStyle = 'rgba(255,225,170,0.18)'; g.fillRect(x + 3, 0, 2, S)
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.anisotropy = 8
+  return t
+}
+
+// A small painted room to reflect, so varnish and metal have something to catch.
+function envTexture() {
+  const c = canvasOf(512, 256)
+  const g = c.getContext('2d')
+  const q = g.createLinearGradient(0, 0, 0, 256)
+  q.addColorStop(0, '#fff6df'); q.addColorStop(0.45, '#b99a6a'); q.addColorStop(0.55, '#5e4430'); q.addColorStop(1, '#2c1f16')
+  g.fillStyle = q; g.fillRect(0, 0, 512, 256)
+  g.fillStyle = '#fffdf4'
+  for (const [x, y, w, h] of [[30, 40, 80, 80], [180, 24, 100, 60], [340, 50, 56, 84], [440, 32, 56, 92]]) g.fillRect(x, y, w, h)
+  const t = new THREE.CanvasTexture(c)
+  t.mapping = THREE.EquirectangularReflectionMapping
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+// The outline of the nameplate: a long cartouche with stepped corners and rounded ends. Works on a
+// THREE.Shape and on a canvas path alike. (w, h) is the straight part; the ends bulge out past it.
+const PLATE_BULGE = 0.5 // how far the ends bulge, as a share of the height
+function plateOutline(p, w, h) {
+  const x = w / 2, y = h / 2, a = w * 0.03, s = h * 0.13, bu = h * PLATE_BULGE
+  p.moveTo(-x + a, y)
+  p.lineTo(x - a, y); p.lineTo(x - a, y - s); p.lineTo(x, y - s)
+  p.quadraticCurveTo(x + bu, 0, x, -(y - s))
+  p.lineTo(x - a, -(y - s)); p.lineTo(x - a, -y)
+  p.lineTo(-x + a, -y); p.lineTo(-x + a, -(y - s)); p.lineTo(-x, -(y - s))
+  p.quadraticCurveTo(-x - bu, 0, -x, y - s)
+  p.lineTo(-x + a, y - s)
+  p.closePath()
+}
+// the enamelled face of the plate, with its double rule and the category in capitals
+function plateFaceTexture(title, w, h) {
+  const S = 260, bu = h * PLATE_BULGE
+  const Wc = Math.round((w + bu) * S), Hc = Math.round(h * S)
+  const c = canvasOf(Wc, Hc)
+  const g = c.getContext('2d')
+  const path = (iw, ih) => { const p = new Path2D(); const o = { moveTo: (x, y) => p.moveTo(Wc / 2 + x * S, Hc / 2 - y * S), lineTo: (x, y) => p.lineTo(Wc / 2 + x * S, Hc / 2 - y * S), quadraticCurveTo: (cx, cy, x, y) => p.quadraticCurveTo(Wc / 2 + cx * S, Hc / 2 - cy * S, Wc / 2 + x * S, Hc / 2 - y * S), closePath: () => p.closePath() }; plateOutline(o, iw, ih); return p }
+  g.fillStyle = '#f3f1e9'; g.fillRect(0, 0, Wc, Hc)
+  // a little paper grain in the enamel
+  const r = seeded(5)
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(120,110,90,${r() * 0.05})`; g.fillRect(r() * Wc, r() * Hc, 1 + r() * 3, 1) }
+  g.lineJoin = 'round'
+  g.strokeStyle = '#b9b2a6'; g.lineWidth = 5; g.stroke(path(w - 0.1, h - 0.1))
+  g.strokeStyle = '#cbc4b8'; g.lineWidth = 2.5; g.stroke(path(w - 0.2, h - 0.2))
+  g.fillStyle = '#2b241c'; g.textBaseline = 'middle'
+  const text = title.toUpperCase()
+  const room = Wc * 0.7, font = (s) => { g.font = `700 ${s}px Georgia, "Times New Roman", serif` }
+  const spacedW = (s, str) => { font(s); const gap = s * 0.07; return [...str].reduce((a, ch) => a + g.measureText(ch).width + gap, -gap) }
+  const fit = (str, maxS) => { let s = maxS; while (spacedW(s, str) > room && s > 10) s -= 1; return s }
+  // one line, or two when the title is long: whichever lets the letters be bigger
+  const words = text.split(' ')
+  let lines = [text], fs = fit(text, Hc * 0.4)
+  if (words.length > 1) {
+    let best = null
+    for (let i = 1; i < words.length; i++) { const ls = [words.slice(0, i).join(' '), words.slice(i).join(' ')]; const s = Math.min(fit(ls[0], Hc * 0.3), fit(ls[1], Hc * 0.3)); if (!best || s > best.s) best = { ls, s } }
+    if (best.s > fs * 1.12) { lines = best.ls; fs = best.s }
+  }
+  const lh = fs * 1.12
+  lines.forEach((ln, li) => {
+    const gap = fs * 0.07, w = spacedW(fs, ln)
+    let X = Wc / 2 - w / 2; g.textAlign = 'left'; font(fs)
+    const Y = Hc / 2 + (li - (lines.length - 1) / 2) * lh + fs * 0.04
+    for (const ch of ln) { g.fillText(ch, X, Y); X += g.measureText(ch).width + gap }
+  })
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
+  return tex
 }
 
 // the edge of a block of paper: cream, finely striped, one stripe per sheet
@@ -169,57 +284,6 @@ function wrap(g, text, x, y, maxW, lh, maxLines) {
   if (line) lines.push(line)
   lines.slice(0, maxLines).forEach((l, i) => g.fillText(i === maxLines - 1 && lines.length > maxLines ? `${l}…` : l, x, y + i * lh))
   return Math.min(lines.length, maxLines)
-}
-
-// a book standing on the shelf: its spine, with the title running down it
-function spineTexture(title, color, i, bookWidth, bookHeight) {
-  // Match the canvas aspect to the actual narrow book face so the title stays legible and in scale.
-  const texH = 1024
-  const texW = clamp(Math.round(texH * bookWidth / bookHeight), 64, 144)
-  const c = canvasOf(texW, texH)
-  const g = c.getContext('2d')
-  const leather = g.createLinearGradient(0, 0, texW, 0)
-  leather.addColorStop(0, 'rgba(15,12,12,0.24)'); leather.addColorStop(0.16, 'rgba(255,255,255,0.16)')
-  leather.addColorStop(0.5, 'rgba(255,255,255,0.02)'); leather.addColorStop(0.84, 'rgba(0,0,0,0.13)'); leather.addColorStop(1, 'rgba(0,0,0,0.3)')
-  g.fillStyle = color; g.fillRect(0, 0, texW, texH)
-  // Fine vertical grain reads as cloth or leather at shelf scale.
-  const r = seeded(i * 13 + 9)
-  for (let x = 2; x < texW; x += 3) {
-    g.strokeStyle = `rgba(255,240,216,${r() * 0.09})`; g.lineWidth = 0.7
-    g.beginPath(); g.moveTo(x, 0); g.lineTo(x + (r() - 0.5) * 2, texH); g.stroke()
-  }
-  g.fillStyle = leather; g.fillRect(0, 0, texW, texH)
-  g.strokeStyle = 'rgba(231,200,137,0.8)'; g.lineWidth = 1.5
-  g.strokeRect(texW * 0.12, texH * 0.08, texW * 0.76, texH * 0.84)
-  g.fillStyle = FOIL
-  g.fillRect(0, texH * 0.07, texW, 3); g.fillRect(0, texH * 0.93, texW, 3)
-  g.fillRect(texW * 0.18, texH * 0.1, texW * 0.64, 1.5); g.fillRect(texW * 0.18, texH * 0.9, texW * 0.64, 1.5)
-  g.font = `600 ${Math.max(11, Math.round(texW * 0.14))}px ${MONO}`
-  g.textAlign = 'center'
-  g.fillText(String(i + 1).padStart(2, '0'), texW / 2, texH * 0.975)
-  g.beginPath(); g.arc(texW / 2, texH * 0.15, texW * 0.08, 0, Math.PI * 2); g.stroke()
-  g.fillRect(texW * 0.43, texH * 0.15, texW * 0.14, 1.5); g.fillRect(texW / 2, texH * 0.15 - texW * 0.07, 1.5, texW * 0.14)
-  g.save()
-  g.translate(texW / 2, texH / 2)
-  g.rotate(Math.PI / 2)
-  g.fillStyle = '#f5dfad'
-  g.shadowColor = 'rgba(39,24,13,0.4)'; g.shadowBlur = 2; g.shadowOffsetY = 1
-  g.textBaseline = 'middle'
-  g.textAlign = 'center'
-  let label = String(title).trim()
-  let titleSize = clamp(Math.round(texW * 0.28), 18, 32)
-  g.font = `600 ${titleSize}px Georgia, serif`
-  const maxTitleLength = texH * 0.72
-  while (g.measureText(label).width > maxTitleLength && titleSize > 13) { titleSize -= 1; g.font = `600 ${titleSize}px Georgia, serif` }
-  while (g.measureText(label).width > maxTitleLength && label.length > 3) {
-    label = `${label.slice(0, -2).trimEnd()}…`
-  }
-  g.fillText(label, 0, 0)
-  g.restore()
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.anisotropy = 4
-  return t
 }
 
 function stackSpineTexture(title, color, i) {
@@ -365,7 +429,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
     sun.position.set(-4, 8, 13)
     sun.castShadow = true
     sun.shadow.mapSize.set(1024, 1024)
-    Object.assign(sun.shadow.camera, { left: -8.5, right: 8.5, top: 7.5, bottom: -7.5, near: 1, far: 30 })
+    Object.assign(sun.shadow.camera, { left: -8.5, right: 8.5, top: 9.6, bottom: -7.5, near: 1, far: 32 })
     sun.shadow.radius = 5
     sun.shadow.bias = -0.0004
     scene.add(sun)
@@ -374,19 +438,30 @@ export default function BookShelf3D({ shelves, onOpen }) {
     scene.add(fill)
 
     const pages = pagesTexture()
-    const wood = woodTexture()
-    const disposables = [pages, wood]
+    const wood = woodTextureV2()
+    // the same plank, turned a quarter, for the uprights and dividers so their grain runs up and down
+    const woodUp = wood.clone()
+    woodUp.rotation = Math.PI / 2; woodUp.center.set(0.5, 0.5); woodUp.needsUpdate = true
+    const plank = plankTexture()
+    plank.repeat.set(3.1, 1.5)
+    const room = envTexture()
+    scene.environment = room
+    scene.environmentIntensity = 0.5 // varnish and brass get a little reflection; the books stay matte
+    const disposables = [pages, wood, woodUp, plank, room]
     const keep = (x) => { disposables.push(x); return x }
     const pagesMat = keep(new THREE.MeshStandardMaterial({ map: pages, roughness: 0.96 }))
-    const woodMat = keep(new THREE.MeshStandardMaterial({ map: wood, bumpMap: wood, bumpScale: 0.035, roughness: 0.72 }))
-    const backMat = keep(new THREE.MeshStandardMaterial({ color: '#98724f', roughness: 0.93 }))
-    const darkWoodMat = keep(new THREE.MeshStandardMaterial({ color: '#76553b', roughness: 0.82 }))
-    const brassMat = keep(new THREE.MeshStandardMaterial({ color: '#b88d4f', metalness: 0.62, roughness: 0.34 }))
+    const varnished = (map) => keep(new THREE.MeshPhysicalMaterial({ map, bumpMap: map, bumpScale: 0.06, roughness: 0.56, clearcoat: 0.42, clearcoatRoughness: 0.4, envMapIntensity: 0.9 }))
+    const woodMat = varnished(wood)
+    const woodUpMat = varnished(woodUp)
+    const backMat = keep(new THREE.MeshStandardMaterial({ map: plank, bumpMap: plank, bumpScale: 0.35, roughness: 0.92 }))
+    const darkWoodMat = keep(new THREE.MeshStandardMaterial({ map: wood, color: '#9c7a58', roughness: 0.66, envMapIntensity: 0.6 }))
+    const brassMat = keep(new THREE.MeshStandardMaterial({ color: '#b88d4f', metalness: 0.85, roughness: 0.3, envMapIntensity: 1.2 }))
+    const plateMetal = keep(new THREE.MeshStandardMaterial({ color: '#a89c84', metalness: 0.88, roughness: 0.34, envMapIntensity: 1.25 }))
 
     // ============================== the shelf ==============================
     const shelf = new THREE.Group()
     scene.add(shelf)
-    const shelfMats = [woodMat, backMat, darkWoodMat, brassMat]
+    const shelfMats = [woodMat, woodUpMat, backMat, darkWoodMat, brassMat, plateMetal]
     const CW = 3.9 // inner width of a section
     const DIV = 0.22
     const RH = 5.7 // height of a section: tall enough that the shelf fills a screen
@@ -395,10 +470,11 @@ export default function BookShelf3D({ shelves, onOpen }) {
     const MID = 0.26 // thickness of the board between the rows
     const IH = RH * ROWS + MID * (ROWS - 1) // inner height
     const DEPTH = 1.5
+    const HEAD_H = 1.0 // the headboard above the cabinet
     const CENTERS = [-(CW + DIV), 0, CW + DIV]
     const TOTAL_W = CW * 3 + DIV * 2 + 0.5
-    const board = (w, h, d, x, y, z = 0) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), woodMat)
+    const board = (w, h, d, x, y, z = 0, up = false) => {
+      const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(0.02, w / 4, h / 4, d / 4)), up ? woodUpMat : woodMat)
       m.position.set(x, y, z)
       m.castShadow = true; m.receiveShadow = true
       keep(m.geometry)
@@ -407,10 +483,10 @@ export default function BookShelf3D({ shelves, onOpen }) {
     }
     board(TOTAL_W, 0.24, DEPTH + 0.1, 0, -0.12) // base
     board(TOTAL_W, 0.24, DEPTH + 0.1, 0, IH + 0.12) // top
-    board(0.25, IH + 0.48, DEPTH, -TOTAL_W / 2 + 0.125, IH / 2) // sides
-    board(0.25, IH + 0.48, DEPTH, TOTAL_W / 2 - 0.125, IH / 2)
-    board(DIV, IH, DEPTH, -(CW + DIV) / 2 - 0.0, IH / 2)
-    board(DIV, IH, DEPTH, (CW + DIV) / 2, IH / 2)
+    board(0.25, IH + 0.48, DEPTH, -TOTAL_W / 2 + 0.125, IH / 2, 0, true) // sides
+    board(0.25, IH + 0.48, DEPTH, TOTAL_W / 2 - 0.125, IH / 2, 0, true)
+    board(DIV, IH, DEPTH, -(CW + DIV) / 2 - 0.0, IH / 2, 0, true)
+    board(DIV, IH, DEPTH, (CW + DIV) / 2, IH / 2, 0, true)
     // the boards between the rows, one per section so the dividers stay unbroken
     for (let row = 1; row < ROWS; row++) {
       for (const cx of CENTERS) board(CW, MID, DEPTH, cx, row * (RH + MID) - MID / 2)
@@ -443,6 +519,63 @@ export default function BookShelf3D({ shelves, onOpen }) {
       }
     }
 
+    // ---- a skirting along the foot, and a thick headboard with a cornice and a nameplate per section
+    {
+      const part = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; keep(geo); shelf.add(m); return m }
+      const rbox = (w, h, d, r = 0.02) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 3, h / 3, d / 3))
+      part(rbox(TOTAL_W + 0.08, 0.17, 0.12, 0.03), darkWoodMat, 0, -0.1, DEPTH / 2 + 0.06)
+
+      const TOP = IH + 0.24
+      const hbDepth = DEPTH - 0.1
+      const zf = -0.04 + hbDepth / 2 // the front face of the headboard
+      part(rbox(TOTAL_W - 0.04, HEAD_H, hbDepth), woodMat, 0, TOP + HEAD_H / 2, -0.04)
+      // a raised-panel frame over each section, with the panel inside it a shade deeper
+      for (const cx of CENTERS) {
+        const fw = CW - 0.12, fh = HEAD_H - 0.28, bar = 0.07
+        part(new THREE.PlaneGeometry(fw - bar, fh - bar), darkWoodMat, cx, TOP + HEAD_H / 2, zf + 0.006)
+        for (const s of [-1, 1]) {
+          part(rbox(fw, bar, 0.07, 0.02), woodMat, cx, TOP + HEAD_H / 2 + s * (fh / 2), zf + 0.025)
+          part(rbox(bar, fh, 0.07, 0.02), woodUpMat, cx + s * (fw / 2 - bar / 2), TOP + HEAD_H / 2, zf + 0.025)
+        }
+      }
+      // the cornice: three boards, each stepping further out, with a row of dentils under the first
+      const yC = TOP + HEAD_H
+      part(rbox(TOTAL_W + 0.12, 0.14, DEPTH + 0.1, 0.03), woodMat, 0, yC + 0.07, 0)
+      part(rbox(TOTAL_W + 0.3, 0.11, DEPTH + 0.28, 0.035), woodMat, 0, yC + 0.14 + 0.055, 0)
+      part(rbox(TOTAL_W + 0.42, 0.07, DEPTH + 0.38, 0.03), darkWoodMat, 0, yC + 0.25 + 0.035, 0)
+      const dent = new THREE.InstancedMesh(rbox(0.085, 0.1, 0.1, 0.012), woodMat, 120)
+      keep(dent.geometry)
+      const dm = new THREE.Matrix4()
+      let nd = 0
+      for (let x = -TOTAL_W / 2 + 0.3; x <= TOTAL_W / 2 - 0.3 && nd < 120; x += 0.17, nd++) { dm.makeTranslation(x, yC - 0.055, zf + 0.06); dent.setMatrixAt(nd, dm) }
+      dent.count = nd; dent.castShadow = dent.receiveShadow = true
+      shelf.add(dent)
+
+      // the nameplates: a pewter-brass frame with an enamel face carrying the category
+      const PW = 2.35, PH = 0.62, FD = 0.03
+      const outer = new THREE.Shape(); plateOutline(outer, PW, PH)
+      const frameGeo = new THREE.ExtrudeGeometry(outer, { depth: FD, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 3, curveSegments: 14 })
+      keep(frameGeo)
+      const w2 = PW - 0.1, h2 = PH - 0.1
+      const innerShape = new THREE.Shape(); plateOutline(innerShape, w2, h2)
+      const faceGeo = new THREE.ShapeGeometry(innerShape, 14)
+      {
+        faceGeo.computeBoundingBox()
+        const bb = faceGeo.boundingBox, uv = faceGeo.attributes.uv, pos = faceGeo.attributes.position
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - bb.min.x) / (bb.max.x - bb.min.x), (pos.getY(i) - bb.min.y) / (bb.max.y - bb.min.y))
+      }
+      keep(faceGeo)
+      shelves.forEach((sec, k) => {
+        const cx = CENTERS[k], cy = TOP + HEAD_H / 2
+        part(frameGeo.clone(), plateMetal, cx, cy, zf + 0.06)
+        const faceTex = keep(plateFaceTexture(sec.title, w2, h2))
+        const faceMat = keep(new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.5, envMapIntensity: 0.4 }))
+        shelfMats.push(faceMat)
+        const face = part(faceGeo, faceMat, cx, cy, zf + 0.06 + FD + 0.013)
+        face.castShadow = false
+      })
+    }
+
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.ShadowMaterial({ opacity: 0.16 }))
     ground.rotation.x = -Math.PI / 2
     ground.position.y = -0.24
@@ -455,6 +588,41 @@ export default function BookShelf3D({ shelves, onOpen }) {
     stackGround.visible = false
     keep(stackGround.geometry); keep(stackGround.material)
     scene.add(stackGround)
+
+    // A hardbound book standing on the shelf, drawn like the ones in the opened piles: a rounded spine
+    // with raised bands, gilt rules, an emblem, the title in a panel and the author, between two
+    // leather boards, with the paper block between them. Built lying along local x (spine at x = 0,
+    // fore-edge at x = depth), y up the book, z across its thickness, then turned to face the front.
+    const standingBook = (p, color, th, len, depth) => {
+      const bk = { title: p.title, author: 'Soronio', color, mark: pickMark(p) }
+      const [a, m] = hardboundSpine(bk, (th * 3.6) / len)
+      const tex = (c, data) => { const x = keep(new THREE.CanvasTexture(c)); if (!data) x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; return x }
+      const spineMat = keep(new THREE.MeshStandardMaterial({ map: tex(a), roughnessMap: tex(m, true), metalnessMap: tex(m, true), bumpMap: tex(m, true), bumpScale: 1.1, roughness: 1, metalness: 1, side: THREE.DoubleSide, envMapIntensity: 0.9 }))
+      const boardMat = keep(new THREE.MeshStandardMaterial({ color, roughness: 0.74, metalness: 0.05, envMapIntensity: 0.5 }))
+      const k = Math.min(1, th / 0.45) // thin books are rounded less
+      const lift = (u) => SPINE_BANDS.reduce((s, b) => s + 0.045 * k * Math.exp(-(((u - b) / 0.0085) ** 4)), 0)
+      const U = 80, V = 12, pos = [], uv = [], ix = []
+      for (let r = 0; r <= U * 2; r++) for (let j = 0; j <= V; j++) {
+        const u = r / (U * 2), w = (j / V) * 2 - 1, ang = w * 1.25
+        pos.push(-(0.02 + (Math.cos(ang) - Math.cos(1.25)) * 0.2 * k + lift(u) * (1 - w ** 6)), len / 2 - u * len, (Math.sin(ang) / Math.sin(1.25)) * (th / 2)); uv.push(u, j / V)
+        if (r < U * 2 && j < V) { const q = r * (V + 1) + j, q2 = q + V + 1; ix.push(q, q + 1, q2, q2, q + 1, q2 + 1) }
+      }
+      const geo = keep(new THREE.BufferGeometry())
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(ix); geo.computeVertexNormals()
+      const root = new THREE.Group()
+      root.add(new THREE.Mesh(geo, spineMat))
+      const BD2 = Math.min(0.04, th * 0.18)
+      for (const s of [-1, 1]) {
+        const board = new THREE.Mesh(keep(new THREE.BoxGeometry(depth, len, BD2)), boardMat)
+        board.position.set(depth / 2, 0, s * (th / 2 - BD2 / 2)); root.add(board)
+      }
+      const block = new THREE.Mesh(keep(new THREE.BoxGeometry(depth - 0.1, len - 0.1, th - BD2 * 2 - 0.006)), pagesMat)
+      block.position.set(depth / 2 - 0.02, 0, 0); root.add(block)
+      root.rotation.y = Math.PI / 2
+      root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
+      shelfMats.push(spineMat, boardMat)
+      return { root, bulge: 0.02 + 0.685 * 0.2 * k + 0.045 * k }
+    }
 
     const comps = shelves.map((sec, k) => {
       const g = new THREE.Group()
@@ -491,15 +659,11 @@ export default function BookShelf3D({ shelves, onOpen }) {
           const dep = (1.0 + r() * 0.22) * 1.1
           if (x + w > room) return
           const color = LEATHERS[(i + k * 2) % LEATHERS.length]
-          const cover = keep(new THREE.MeshStandardMaterial({ color, roughness: 0.86 }))
-          const spine = keep(new THREE.MeshStandardMaterial({ map: keep(spineTexture(p.title, color, i, w, hgt)), roughness: 0.8 }))
-          const geo = keep(new THREE.BoxGeometry(w, hgt, dep))
-          const m = new THREE.Mesh(geo, [cover, cover, pagesMat, cover, spine, cover])
-          m.position.set(x + w / 2, y0 + hgt / 2, -DEPTH / 2 + 0.12 + dep / 2)
-          m.rotation.y = (r() - 0.5) * 0.02
-          m.castShadow = true; m.receiveShadow = true
-          g.add(m)
-          shelfMats.push(cover, spine)
+          const zFront = -DEPTH / 2 + 0.12 + dep // where the old flat spine sat
+          const { root, bulge } = standingBook(p, color, w, hgt, dep - 0.12)
+          root.position.set(x + w / 2, y0 + hgt / 2, zFront - bulge)
+          root.rotation.y += (r() - 0.5) * 0.02
+          g.add(root)
           x += w + 0.012
         })
       }
@@ -587,8 +751,9 @@ export default function BookShelf3D({ shelves, onOpen }) {
     const shelfPose = () => {
       const aspect = camera.aspect
       const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
-      const dist = Math.max((TOTAL_W / 2 + 0.45) / (t * aspect), (IH / 2 + 1.2) / t) // the shelf reaches the edges
-      const ty = IH / 2 + 0.1
+      const topY = IH + 0.24 + HEAD_H + 0.32 // the top of the cornice
+      const dist = Math.max((TOTAL_W / 2 + 0.55) / (t * aspect), ((topY + 0.24) / 2 + 0.7) / t) // the shelf reaches the edges
+      const ty = (topY - 0.24) / 2
       return { px: 0, py: ty, pz: dist, tx: 0, ty, tz: 0 } // level with the middle of the shelf, looking straight at it
     }
     const stackPose = () => {
@@ -1080,9 +1245,14 @@ export default function BookShelf3D({ shelves, onOpen }) {
                 <span style={scrollRod} />
                 <div style={{ maxWidth: on ? 'min(260px, 24vw)' : 0, overflow: 'hidden', transition: 'max-width 0.6s cubic-bezier(.3,.8,.2,1)', background: 'linear-gradient(180deg, #e9d6a8 0%, #f6ecd0 14%, #f6ecd0 86%, #e1cb97 100%)', borderTop: '1px solid rgba(120,84,40,0.35)', borderBottom: '1px solid rgba(120,84,40,0.35)' }}>
                   <div style={{ width: 'min(260px, 24vw)', padding: '16px 18px 15px', textAlign: 'center', fontFamily: SANS }}>
-                    <p style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: '0.14em', color: '#7b5b34' }}>{`0${k + 1}`} · {String(s.items.length).padStart(2, '0')} {s.items.length === 1 ? 'PROJECT' : 'PROJECTS'}</p>
-                    <p className="mt-1" style={{ fontFamily: 'Georgia, serif', fontSize: 'clamp(16px, 1.55vw, 21px)', fontWeight: 700, color: '#3a2a16', lineHeight: 1.15 }}>{s.title}</p>
-                    <p className="mt-1.5" style={{ fontSize: 12.5, color: '#6b5436' }}>{s.items.length ? s.blurb : 'Nothing here yet'}</p>
+                    {/* the nameplate above already says what the shelf is, so the scroll only describes it and invites a click */}
+                    <p style={{ fontFamily: 'Georgia, serif', fontStyle: 'italic', fontSize: 'clamp(14px, 1.3vw, 17px)', color: '#4a3820', lineHeight: 1.35 }}>{s.items.length ? s.blurb : 'Nothing here yet'}</p>
+                    {s.items.length > 0 && (
+                      <p className="mt-2.5 inline-flex items-center justify-center gap-1.5" style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#7b4e1f', borderTop: '1px solid rgba(123,91,52,0.35)', paddingTop: 8 }}>
+                        Click to view
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></svg>
+                      </p>
+                    )}
                   </div>
                 </div>
                 <span style={scrollRod} />

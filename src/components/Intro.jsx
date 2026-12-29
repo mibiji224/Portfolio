@@ -7,6 +7,7 @@ import { createWatercolor } from '../lib/watercolor'
 import { createPencilSound } from '../lib/pencilSound'
 import { sound, useMuted } from '../lib/sound'
 import { intro } from '../lib/intro'
+import { pencilLine } from '../lib/pencilLine'
 
 gsap.registerPlugin(DrawSVGPlugin)
 
@@ -49,11 +50,20 @@ const DIM_X = L - 34 // the vertical dimension line, left of the word
 const TOP = cap - CLEAR
 const BOT = base + CLEAR
 
-// the ink: each letter has a wavy-topped clip that rises from below the word to above it
-const INK_H = NAME_GLYPHS.box.y2 - NAME_GLYPHS.box.y1 + 120
-const INK_BELOW = NAME_GLYPHS.box.y2 + 40
-const INK_TOP = NAME_GLYPHS.box.y1 - 26
-const inkWave = (w) => `M0 0 C${w * 0.2} -10 ${w * 0.35} 10 ${w * 0.5} 0 S${w * 0.85} -10 ${w} 2 V${INK_H} H0 Z`
+// The ink fills each letter like water filling a glass: a level that rises steadily, its surface
+// lapping from side to side, with a thin bright line along the surface where it catches the light.
+// Each letter has a clip made of a strip of wave on top of a body of liquid, both rising together.
+const INK_BELOW = NAME_GLYPHS.box.y2 + 44
+const INK_TOP = NAME_GLYPHS.box.y1 - 24
+const WAVE_A = 7 // height of the ripples
+const WAVE_L = 64 // their length; the surface slides by one length per lap
+const wavePts = (w) => { // the surface, as a list of points across width w
+  const pts = []
+  for (let x = 0; x <= w; x += 4) pts.push(`${x} ${(WAVE_A * Math.sin((x / WAVE_L) * Math.PI * 2)).toFixed(2)}`)
+  return pts
+}
+const waveStrip = (w) => `M${wavePts(w).join(' L')} V34 H0 Z`
+const waveLine = (w) => `M${wavePts(w).join(' L')}`
 
 const rand = gsap.utils.random
 
@@ -101,7 +111,9 @@ export default function Intro() {
 
       if (reduce) {
         paint.render(paint.total + 1)
-        gsap.set(qa('.ink-wave'), { x: (_, el) => +el.dataset.x, y: INK_TOP })
+        gsap.set(qa('.ink-wave, .ink-gleam'), { x: (_, el) => +el.dataset.x, y: INK_TOP })
+        gsap.set(qa('.ink-body'), { x: (_, el) => +el.dataset.x, y: INK_TOP + 8 })
+        gsap.set(qa('.ink-gleam'), { autoAlpha: 0 })
         gsap.set(qa('.pencil, .sketch, .note'), { autoAlpha: 0 })
         gsap.set(qa('.cue'), { autoAlpha: 1 })
         intro.finish()
@@ -115,7 +127,8 @@ export default function Intro() {
         const wob = el.dataset.pass === '0' ? 0.7 : 1.1
         el.firstChild.setAttribute('d', g.o === 'h' ? sketchLine(0, 6, 1000, 6, wob) : sketchLine(6, 0, 6, 1000, wob))
       })
-      gsap.set(qa('.ink-wave'), { x: (_, el) => +el.dataset.x, y: INK_BELOW })
+      gsap.set(qa('.ink-wave, .ink-gleam'), { x: (_, el) => +el.dataset.x - WAVE_L, y: INK_BELOW })
+      gsap.set(qa('.ink-body'), { x: (_, el) => +el.dataset.x, y: INK_BELOW + 8 })
       gsap.set(qa('.sketch'), { drawSVG: '0%' })
       gsap.set(qa('.note, .dim'), { autoAlpha: 0 })
 
@@ -134,26 +147,26 @@ export default function Intro() {
           ? (g.from === 'start' ? 'inset(-6px 100% -6px 0%)' : 'inset(-6px 0% -6px 100%)')
           : (g.from === 'start' ? 'inset(0% -6px 100% -6px)' : 'inset(100% -6px 0% -6px)')
         const shown = g.o === 'h' ? 'inset(-6px 0% -6px 0%)' : 'inset(0% -6px 0% -6px)'
-        tl.fromTo(el, { clipPath: hidden }, { clipPath: shown, duration: g.key ? 1.1 : 0.9, ease: 'power2.inOut' },
-          starts[i] + (el.dataset.pass === '1' ? 0.07 : 0))
+        // the ruler: one stroke per line (both passes of it share one scratch), heading the way it is drawn
+        const heading = g.o === 'h' ? (g.from === 'start' ? 0 : Math.PI) : (g.from === 'start' ? Math.PI / 2 : -Math.PI / 2)
+        tl.fromTo(el, { clipPath: hidden }, {
+          clipPath: shown, duration: g.key ? 1.1 : 0.9, ease: 'power2.inOut',
+          onUpdate() { const p = this.progress(); pencilLine.stroke(i, 0.4 + 0.6 * Math.sin(Math.PI * p), heading) },
+        }, starts[i] + (el.dataset.pass === '1' ? 0.07 : 0))
       })
 
-      // One continuous pencil sound under the whole drawing, from the first ruled line to the
-      // last pencil stroke of the letters. It swells while many lines are going down at once.
-      if (snd) {
-        const SKETCH = [1.5, 3.2]
-        const T0 = starts[0]
-        const busy = (t) => {
-          let n = 0
-          GRID.forEach((g, i) => { if (t >= starts[i] && t <= starts[i] + (g.key ? 1.1 : 0.9)) n += 1 })
-          if (t >= SKETCH[0] && t <= SKETCH[1]) n += 1.6
-          return Math.min(1, 0.2 + 0.2 * n)
-        }
-        const smooth = (sec) => [-0.3, -0.15, 0, 0.15, 0.3].reduce((a, d) => a + busy(T0 + sec + d), 0) / 5
-        tl.call(() => snd.bed({ duration: SKETCH[1] + 0.2 - T0, level: smooth, pan: (sec) => 0.55 * Math.sin(sec * 1.35) }), [], T0)
-      }
-      // a rough pencil sketch of the letters
-      tl.to(qa('.sketch'), { drawSVG: '100%', duration: 0.9, stagger: 0.05, ease: 'power1.inOut' }, 1.5)
+      // a rough pencil sketch of the letters: each path is its own stroke, and makes its own scratch
+      // while it is being drawn (a letter's two passes share one), heading the way the pencil travels
+      qa('.sketch').forEach((el, i) => {
+        const len = el.getTotalLength()
+        tl.to(el, {
+          drawSVG: '100%', duration: 0.9, ease: 'power1.inOut',
+          onUpdate() {
+            const p = this.ratio, a = el.getPointAtLength(p * len), b = el.getPointAtLength(Math.min(len, p * len + 3))
+            pencilLine.stroke(100 + (i >> 1), 0.35 + 0.65 * Math.sin(Math.PI * p), Math.atan2(b.y - a.y, b.x - a.x))
+          },
+        }, 1.5 + i * 0.05)
+      })
       tl.to(qa('.note'), { autoAlpha: 1, duration: 0.5, stagger: 0.05 }, 2.1)
       tl.to(qa('.dim'), { autoAlpha: 1, duration: 1.2, stagger: 0.12, ease: 'power1.inOut' }, 2.2)
 
@@ -161,15 +174,26 @@ export default function Intro() {
       const PAINT_AT = 2.6
       const clock = { t: 0 }
       tl.to(clock, { t: paint.total, duration: paint.total, ease: 'none', onUpdate: () => paint.render(clock.t) }, PAINT_AT)
+      if (snd) tl.call(() => snd.droplets({ times: paint.dropTimes }), [], PAINT_AT)
       // the ruled grid and notes fade away; the pencil sketch stays, faintly, under the
       // paint (watercolor is transparent, so it shows through)
-      tl.to(qa('.pencil, .note'), { autoAlpha: 0, duration: 1.4, ease: 'power1.inOut' }, PAINT_AT + 0.8)
-      tl.to(qa('.sketch'), { strokeOpacity: 0.35, duration: 1.4, ease: 'power1.inOut' }, PAINT_AT + 0.8)
+      tl.to(qa('.pencil, .note'), { autoAlpha: 0, duration: 1.0, ease: 'power1.inOut' }, PAINT_AT + 0.4)
+      tl.to(qa('.sketch'), { strokeOpacity: 0.35, duration: 1.0, ease: 'power1.inOut' }, PAINT_AT + 0.4)
       // 3. INK: once the watercolor has settled, black ink wells up through each letter in turn, from
       // the baseline to the top, its surface a little wavy like a liquid finding its level.
-      const INK_AT = PAINT_AT + paint.total + 0.35
-      tl.to(qa('.ink-wave'), { y: INK_TOP, duration: 1.5, ease: 'power2.inOut', stagger: 0.17 }, INK_AT)
-      tl.to(q('.cue'), { autoAlpha: 1, duration: 0.8 }, INK_AT + 1.4)
+      // no pause: the ink starts rising while the last drops of paint are still blooming
+      const INK_AT = PAINT_AT + paint.total - 0.85
+      const FILL = 1.7, LAP = 0.55
+      NAME_GLYPHS.letters.forEach((l, i) => {
+        const at = INK_AT + i * 0.17
+        const wave = q(`.ink-wave[data-i="${i}"]`), body = q(`.ink-body[data-i="${i}"]`), gleam = q(`.ink-gleam[data-i="${i}"]`)
+        tl.to([wave, gleam], { y: INK_TOP, duration: FILL, ease: 'sine.inOut' }, at)
+        tl.to(body, { y: INK_TOP + 8, duration: FILL, ease: 'sine.inOut' }, at)
+        // the surface laps from side to side as it rises, one wavelength per lap
+        tl.to([wave, gleam], { x: `+=${WAVE_L}`, duration: LAP, ease: 'none', repeat: Math.ceil(FILL / LAP) }, at)
+      })
+      if (snd) tl.call(() => snd.ink({ duration: 1.7 + 0.17 * (NAME_GLYPHS.letters.length - 1) }), [], INK_AT)
+      tl.to(q('.cue'), { autoAlpha: 1, duration: 0.8 }, INK_AT + 1.6)
       gsap.fromTo(q('.cue-wheel'), { y: 0, autoAlpha: 1 }, { y: 12, autoAlpha: 0, duration: 1.3, ease: 'power1.in', repeat: -1, repeatDelay: 0.3 })
       gsap.fromTo(q('.cue-arrow'), { y: -3 }, { y: 4, duration: 0.9, ease: 'sine.inOut', repeat: -1, yoyo: true })
     }, root)
@@ -306,13 +330,27 @@ export default function Intro() {
             <feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G" />
           </filter>
           {NAME_GLYPHS.letters.map((l, i) => {
-            const w = l.box.x2 - l.box.x1 + 40
-            return <clipPath key={i} id={`ink-${i}`}><path className="ink-wave" data-x={l.box.x1 - 20} d={inkWave(w)} /></clipPath>
+            const w = l.box.x2 - l.box.x1 + 40 + WAVE_L
+            return (
+              <g key={i}>
+                <clipPath id={`ink-${i}`}>
+                  <path className="ink-wave" data-i={i} data-x={l.box.x1 - 20} d={waveStrip(w)} />
+                  <rect className="ink-body" data-i={i} data-x={l.box.x1 - 20} width={l.box.x2 - l.box.x1 + 40} height={NAME_GLYPHS.box.y2 - NAME_GLYPHS.box.y1 + 160} />
+                </clipPath>
+                <clipPath id={`ink-letter-${i}`}><path d={l.d} /></clipPath>
+              </g>
+            )
           })}
         </defs>
         <g filter="url(#ink-edge)" fill="#191715">
           {NAME_GLYPHS.letters.map((l, i) => <path key={i} d={l.d} clipPath={`url(#ink-${i})`} />)}
         </g>
+        {/* a faint bright line along the surface, where the liquid catches the light */}
+        {NAME_GLYPHS.letters.map((l, i) => (
+          <g key={i} clipPath={`url(#ink-letter-${i})`}>
+            <path className="ink-gleam" data-i={i} data-x={l.box.x1 - 20} d={waveLine(l.box.x2 - l.box.x1 + 40 + WAVE_L)} fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="2" strokeLinecap="round" />
+          </g>
+        ))}
       </svg>
       </div>
       {/* sound switch */}

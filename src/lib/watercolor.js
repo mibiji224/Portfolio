@@ -126,7 +126,7 @@ export function createWatercolor(canvas, o) {
     }
   }
   gsap.utils.shuffle(pts)
-  const SPREAD = 2.7
+  const SPREAD = 1.2 // seconds over which the drops keep landing (it was 2.7: now a quicker shower)
   const drops = pts.map(([x, y], i) => {
     const base = smoothNoise()
     const color = PALETTE[Math.floor(Math.random() * PALETTE.length)]
@@ -143,8 +143,8 @@ export function createWatercolor(canvas, o) {
     })
     return {
       x, y, R: rand(60, 92), color, layers,
-      start: (i / pts.length) * SPREAD + rand(0, 0.25),
-      dur: rand(1.2, 1.7),
+      start: (i / pts.length) * SPREAD + rand(0, 0.15),
+      dur: rand(0.7, 1.0),
       settled: false,
     }
   })
@@ -236,6 +236,8 @@ export function createWatercolor(canvas, o) {
 
   return {
     total,
+    // when each drop lands, in seconds, earliest first (the sound of the drops follows these)
+    dropTimes: drops.map((d) => d.start).sort((a, b) => a - b),
     render,
     // Free what we made, but do not lose the context: the canvas hands the same context
     // back if the component mounts again (React StrictMode does this in dev).

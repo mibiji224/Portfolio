@@ -2,6 +2,7 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
 import { hand } from './hand'
+import { pencilLine } from './pencilLine'
 
 gsap.registerPlugin(ScrollTrigger, DrawSVGPlugin)
 
@@ -75,7 +76,10 @@ export function writeOn(el, index) {
   tl.set(unders, { opacity: 1 }, t + 0.12)
   tl.to(unders, {
     drawSVG: '100%', duration: 0.7, ease: 'power2.inOut',
-    onUpdate() { aim(under.getPointAtLength(this.progress() * ul)) },
+    onUpdate() {
+      const p = this.progress(), a = under.getPointAtLength(p * ul), b = under.getPointAtLength(Math.min(ul, p * ul + 4))
+      aim(a); pencilLine.touch(0.7, Math.atan2(b.y - a.y, b.x - a.x))
+    },
   }, t + 0.12)
   tl.to(pencil, { attr: { opacity: 0 }, duration: 0.35 }, t + 0.92)
 

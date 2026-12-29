@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import * as THREE from 'three'
 import { SERVICES } from '../data/services'
 import { SANS, MONO } from '../lib/fonts'
+import { sfx } from '../lib/sound'
 
 // A pile of paper folders, one per service, in 3D. Hover (or tap) a folder and it swings open
 // like a jaw, tipping the folders above it while three sheets stand up inside. Drag to turn the
@@ -318,6 +319,9 @@ export default function FolderStack3D() {
   const api = useRef(null)
   const [open, setOpen] = useState(START_OPEN)
   const [failed, setFailed] = useState(false)
+  // a chime each time a different folder swings open (not for the one that is open when the page loads)
+  const first = useRef(true)
+  useEffect(() => { if (first.current) { first.current = false; return } if (open >= 0) sfx.chime(open) }, [open])
   const [modal, setModal] = useState(null) // the service whose sheet was clicked
 
   useEffect(() => {
@@ -399,7 +403,8 @@ function ServiceModal({ s, look, n, onClose }) {
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
+    sfx.open()
+    return () => { sfx.close(); window.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
   }, [onClose])
   const head = { fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#6b665f' }
   return createPortal(
