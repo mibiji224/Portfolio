@@ -227,7 +227,7 @@ function makeStack(host, canvas, onOpen, onCard) {
     const lw = Math.max(1, r.width - PAD_X * 2), lh = Math.max(1, r.height - PAD_Y * 2)
     const t = Math.tan((cam.fov / 2) * rad); cam.dist = Math.max(2.6 / t, 2.5 / (t * (lw / lh))) * (r.height / lh)
     // nudge the pile to the right (a negative offset moves the picture right)
-    cam.setViewOffset(r.width, r.height, -Math.round(lw * SHIFT), 0, r.width, r.height)
+    cam.setViewOffset(r.width, r.height, -Math.round(lw * SHIFT), -Math.round(lh * 0.07), r.width, r.height)
     cam.updateProjectionMatrix(); wake()
   }
   const aim = () => {
@@ -389,7 +389,7 @@ export default function FolderStack3D() {
         </nav>
       </div>
       {/* right: the pile, as tall as the screen allows once the heading is accounted for */}
-      <div ref={host} className="folder-stage relative order-1 md:order-2" style={{ height: STAGE_H }}>
+      <div ref={host} className="folder-stage relative order-1 md:order-2" style={{ height: STAGE_H, marginTop: 'clamp(24px, 5vw, 56px)' }}>
         <canvas ref={canvas} aria-hidden="true" className="absolute" style={{ left: -PAD_X, right: -PAD_X, top: -PAD_Y, bottom: -PAD_Y, width: `calc(100% + ${PAD_X * 2}px)`, height: `calc(100% + ${PAD_Y * 2}px)`, zIndex: 20, pointerEvents: 'none' }} />
         {modal && <ServiceModal s={SERVICES[modal.i]} look={LOOK[SERVICES[modal.i].id] || LOOK.web} n={modal.i} onClose={() => setModal(null)} />}
         {failed && <p className="absolute inset-0 grid place-items-center text-sm" style={{ color: '#6b665f' }}>This needs WebGL, which is unavailable in this browser.</p>}

@@ -4,7 +4,7 @@ import gsap from 'gsap'
 import { SANS, MONO } from '../lib/fonts'
 import { sfx } from '../lib/sound'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import BookStack3D from './BookStack3D'
+import ProjectBook from './ProjectBook'
 import { spine as hardboundSpine, pickMark, BANDS as SPINE_BANDS } from '../lib/hardbound'
 
 /*
@@ -38,8 +38,12 @@ function Bento({ items, onOpen }) {
     <div className="absolute inset-0 overflow-y-auto" style={{ padding: '150px clamp(16px, 3vw, 40px) 56px', WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, transparent 118px, #000 146px)', maskImage: 'linear-gradient(to bottom, transparent 0, transparent 118px, #000 146px)', scrollbarWidth: 'thin' }}>
       <style>{`
         @keyframes bk-tile-in { from { opacity: 0; transform: translateY(18px) scale(0.98) } to { opacity: 1; transform: none } }
-        .bk-tile img { transition: transform 0.7s cubic-bezier(.2,.7,.2,1) }
-        .bk-tile:hover img, .bk-tile:focus-visible img { transform: scale(1.06) }
+        .bk-tile { border-radius: 20px; isolation: isolate; transition: box-shadow .35s, border-color .25s }
+        .bk-tile img { border-radius: inherit; transition: transform 0.7s cubic-bezier(.2,.7,.2,1) }
+        .bk-tile:hover, .bk-tile:focus-visible { border-color: rgba(31,29,26,.3); box-shadow: 0 20px 32px -18px rgba(40,28,12,.48) !important }
+        .bk-tile:hover img, .bk-tile:focus-visible img { transform: scale(1.045) }
+        .bk-tile:focus-visible { outline: 3px solid ${FOIL}; outline-offset: 3px }
+        .bk-tile-caption { border: 1px solid rgba(255,255,255,.72); border-radius: 14px; background: rgba(248,246,240,.94); color: ${INK}; box-shadow: 0 5px 18px rgba(31,29,26,.12); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px) }
         .bk-tile .bk-open { opacity: 0; transform: translateY(4px); transition: opacity 0.3s, transform 0.3s }
         .bk-tile:hover .bk-open, .bk-tile:focus-visible .bk-open { opacity: 1; transform: none }
         @media (prefers-reduced-motion: reduce) { .bk-tile { animation: none !important } .bk-tile img { transition: none } }
@@ -53,14 +57,13 @@ function Bento({ items, onOpen }) {
               style={{ gridColumn: `span ${Math.min(cs, 2)}`, gridRow: `span ${rs}`, background: leather, border: '1px solid rgba(31,29,26,0.18)', boxShadow: '0 10px 24px -14px rgba(40,28,12,0.5)', cursor: 'pointer', animation: `bk-tile-in 0.55s cubic-bezier(.2,.8,.2,1) ${Math.min(i * 35, 500)}ms both` }}>
               {pr.image
                 ? <img src={pr.image} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-                : <span className="absolute inset-0 grid place-items-center p-4 text-center" style={{ fontFamily: 'Georgia, serif', fontWeight: 700, fontSize: 'clamp(16px, 1.6vw, 24px)', color: '#f3e6c4' }}>{pr.title}</span>}
-              <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-2/5" style={{ background: 'linear-gradient(to top, rgba(20,16,10,0.72), transparent)' }} />
-              <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3 md:p-4" style={{ fontFamily: SANS, color: '#fbf7ec' }}>
+                : <span className="absolute inset-0 grid place-items-center p-5 text-center" style={{ fontFamily: SANS, fontWeight: 600, fontSize: 'clamp(18px, 1.8vw, 26px)', letterSpacing: '-0.025em', color: '#f3e6c4' }}>{pr.title}</span>}
+              <span className="bk-tile-caption absolute inset-x-2 bottom-2 flex items-end justify-between gap-3 p-3 md:inset-x-3 md:bottom-3 md:p-4" style={{ fontFamily: SANS }}>
                 <span className="min-w-0">
-                  <span className="block" style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: '0.14em', opacity: 0.8 }}>{String(i + 1).padStart(2, '0')}</span>
-                  <span className="block truncate" style={{ fontSize: 'clamp(14px, 1.3vw, 18px)', fontWeight: 600, letterSpacing: '-0.01em' }}>{pr.title}</span>
+                  <span className="block" style={{ fontFamily: MONO, fontSize: 10, letterSpacing: '0.14em', color: SOFT }}>{String(i + 1).padStart(2, '0')}</span>
+                  <span className="block truncate" style={{ fontSize: 'clamp(14px, 1.3vw, 18px)', fontWeight: 600, letterSpacing: '-0.015em' }}>{pr.title}</span>
                 </span>
-                <span className="bk-open shrink-0" style={{ fontSize: 13, fontWeight: 500 }}>Open ↗</span>
+                <span className="bk-open shrink-0 rounded-full border px-2.5 py-1" style={{ borderColor: 'rgba(31,29,26,.2)', fontSize: 12, fontWeight: 500 }}>Open ↗</span>
               </span>
             </button>
           )
@@ -424,11 +427,11 @@ export default function BookShelf3D({ shelves, onOpen }) {
 
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100)
-    scene.add(new THREE.HemisphereLight(0xfffbf2, 0x77614d, 1.25))
-    const sun = new THREE.DirectionalLight(0xfff0d8, 2)
-    sun.position.set(-4, 8, 13)
+    scene.add(new THREE.HemisphereLight(0xfffbf2, 0x77614d, 0.95))
+    const sun = new THREE.DirectionalLight(0xfff0d8, 2.4)
+    sun.position.set(-6, 9, 12)
     sun.castShadow = true
-    sun.shadow.mapSize.set(1024, 1024)
+    sun.shadow.mapSize.set(2048, 2048)
     Object.assign(sun.shadow.camera, { left: -8.5, right: 8.5, top: 9.6, bottom: -7.5, near: 1, far: 32 })
     sun.shadow.radius = 5
     sun.shadow.bias = -0.0004
@@ -461,6 +464,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
     // ============================== the shelf ==============================
     const shelf = new THREE.Group()
     scene.add(shelf)
+    const shadeMats = []
     const shelfMats = [woodMat, woodUpMat, backMat, darkWoodMat, brassMat, plateMetal]
     const CW = 3.9 // inner width of a section
     const DIV = 0.22
@@ -597,14 +601,14 @@ export default function BookShelf3D({ shelves, onOpen }) {
       const bk = { title: p.title, author: 'Soronio', color, mark: pickMark(p) }
       const [a, m] = hardboundSpine(bk, (th * 3.6) / len)
       const tex = (c, data) => { const x = keep(new THREE.CanvasTexture(c)); if (!data) x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; return x }
-      const spineMat = keep(new THREE.MeshStandardMaterial({ map: tex(a), roughnessMap: tex(m, true), metalnessMap: tex(m, true), bumpMap: tex(m, true), bumpScale: 1.1, roughness: 1, metalness: 1, side: THREE.DoubleSide, envMapIntensity: 0.9 }))
+      const spineMat = keep(new THREE.MeshStandardMaterial({ map: tex(a), roughnessMap: tex(m, true), metalnessMap: tex(m, true), bumpMap: tex(m, true), bumpScale: 1.7, roughness: 1, metalness: 1, side: THREE.DoubleSide, envMapIntensity: 1.1 }))
       const boardMat = keep(new THREE.MeshStandardMaterial({ color, roughness: 0.74, metalness: 0.05, envMapIntensity: 0.5 }))
       const k = Math.min(1, th / 0.45) // thin books are rounded less
       const lift = (u) => SPINE_BANDS.reduce((s, b) => s + 0.045 * k * Math.exp(-(((u - b) / 0.0085) ** 4)), 0)
       const U = 80, V = 12, pos = [], uv = [], ix = []
       for (let r = 0; r <= U * 2; r++) for (let j = 0; j <= V; j++) {
         const u = r / (U * 2), w = (j / V) * 2 - 1, ang = w * 1.25
-        pos.push(-(0.02 + (Math.cos(ang) - Math.cos(1.25)) * 0.2 * k + lift(u) * (1 - w ** 6)), len / 2 - u * len, (Math.sin(ang) / Math.sin(1.25)) * (th / 2)); uv.push(u, j / V)
+        pos.push(-(0.02 + (Math.cos(ang) - Math.cos(1.25)) * 0.34 * k + lift(u) * (1 - w ** 6)), len / 2 - u * len, (Math.sin(ang) / Math.sin(1.25)) * (th / 2)); uv.push(u, j / V)
         if (r < U * 2 && j < V) { const q = r * (V + 1) + j, q2 = q + V + 1; ix.push(q, q + 1, q2, q2, q + 1, q2 + 1) }
       }
       const geo = keep(new THREE.BufferGeometry())
@@ -621,7 +625,24 @@ export default function BookShelf3D({ shelves, onOpen }) {
       root.rotation.y = Math.PI / 2
       root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
       shelfMats.push(spineMat, boardMat)
-      return { root, bulge: 0.02 + 0.685 * 0.2 * k + 0.045 * k }
+      return { root, bulge: 0.02 + 0.685 * 0.34 * k + 0.045 * k }
+    }
+
+    // Soft shading that gives the cabinet depth: a blob of contact shadow under and behind each book, a
+    // dark gradient where the top board overhangs, and darker edges where the back meets the dividers.
+    const blobTex = keep((() => { const c = canvasOf(64, 64), g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 2, 32, 32, 32); q.addColorStop(0, 'rgba(0,0,0,0.55)'); q.addColorStop(0.6, 'rgba(0,0,0,0.2)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); const x = new THREE.CanvasTexture(c); return x })())
+    const edgeTex = (dir) => keep((() => { const c = canvasOf(64, 64), g = c.getContext('2d'); const q = dir === 'v' ? g.createLinearGradient(0, 0, 0, 64) : g.createLinearGradient(0, 0, 64, 0); q.addColorStop(0, 'rgba(20,10,2,0.62)'); q.addColorStop(1, 'rgba(20,10,2,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c) })())
+    const topShade = edgeTex('v'), sideShade = edgeTex('h')
+    // (these stay transparent whatever the shelf's fade is doing, so they are faded separately)
+    const shade = (tex, w, h, x, y, z, rot = [0, 0, 0], flipX = false) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), keep(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })))
+      m.position.set(x, y, z); m.rotation.set(...rot); if (flipX) m.scale.x = -1
+      keep(m.geometry); shelf.add(m); shadeMats.push(m.material); return m
+    }
+    for (const cx of CENTERS) {
+      shade(topShade, CW, 1.5, cx, IH - 0.75, -DEPTH / 2 + 0.035) // under the top board, on the back
+      shade(sideShade, 0.7, IH, cx - CW / 2 + 0.35, IH / 2, -DEPTH / 2 + 0.035) // by the left divider
+      shade(sideShade, 0.7, IH, cx + CW / 2 - 0.35, IH / 2, -DEPTH / 2 + 0.035, [0, 0, 0], true) // by the right
     }
 
     const comps = shelves.map((sec, k) => {
@@ -656,14 +677,23 @@ export default function BookShelf3D({ shelves, onOpen }) {
           const i = row * perRow + j
           const w = (0.2 + r() * 0.16) * (1 + (HS - 1) * 0.3)
           const hgt = (2.2 + r() * 1.0) * HS
-          const dep = (1.0 + r() * 0.22) * 1.1
+          const dep = (0.9 + r() * 0.42) * 1.1
           if (x + w > room) return
           const color = LEATHERS[(i + k * 2) % LEATHERS.length]
           const zFront = -DEPTH / 2 + 0.12 + dep // where the old flat spine sat
           const { root, bulge } = standingBook(p, color, w, hgt, dep - 0.12)
-          root.position.set(x + w / 2, y0 + hgt / 2, zFront - bulge)
-          root.rotation.y += (r() - 0.5) * 0.02
+          // some books sit a little proud of their neighbours, a few lean a touch, none quite in line
+          const proud = r() < 0.35 ? 0.05 + r() * 0.13 : 0
+          const lean = (r() - 0.5) * 0.03
+          root.position.set(x + w / 2, y0 + hgt / 2, zFront - bulge + proud)
+          root.rotation.y += (r() - 0.5) * 0.03
+          root.rotation.z = lean
           g.add(root)
+          // contact shadows: on the shelf under the book, and on the back panel behind it
+          const under = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.5, dep + 0.2), keep(new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })))
+          under.rotation.x = -Math.PI / 2; under.position.set(x + w / 2, y0 + 0.006, zFront - dep / 2 + proud); keep(under.geometry); g.add(under); shadeMats.push(under.material)
+          const behind = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.55, hgt + 0.5), keep(new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })))
+          behind.position.set(x + w / 2 + 0.06, y0 + hgt / 2, -DEPTH / 2 + 0.04); keep(behind.geometry); g.add(behind); shadeMats.push(behind.material)
           x += w + 0.012
         })
       }
@@ -810,6 +840,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
     const setShelfFade = (v) => {
       fadeV = v
       shelfMats.forEach((m) => { m.transparent = v < 0.999; m.opacity = v })
+      shadeMats.forEach((m) => { m.userData.base ??= m.opacity; m.opacity = m.userData.base * v })
       shelf.visible = v > 0.01
       ground.visible = v > 0.01
     }
@@ -997,9 +1028,9 @@ export default function BookShelf3D({ shelves, onOpen }) {
         const box = dom.getBoundingClientRect()
         ptr.x = e.clientX - box.left; ptr.y = e.clientY - box.top
         toNdc(e)
-        // the shelf is seen straight on and stays put: no camera drift toward the cursor
-        viewTarget.x = 0
-        viewTarget.y = 0
+        // the camera drifts a little with the pointer, so the books and boards shift against each other
+        viewTarget.x = ndc.x
+        viewTarget.y = ndc.y
         ray.setFromCamera(ndc, camera)
         const hit = ray.intersectObjects(hits, false)[0]
         setHover(hit ? hit.object.userData.k : -1)
@@ -1119,8 +1150,8 @@ export default function BookShelf3D({ shelves, onOpen }) {
       view.x += (viewTarget.x - view.x) * 0.035
       view.y += (viewTarget.y - view.y) * 0.035
       const shelfView = mode === 'shelf'
-      camera.position.set(cam.px + (shelfView ? view.x * 0.2 : 0), cam.py - (shelfView ? view.y * 0.12 : 0), cam.pz)
-      camera.lookAt(cam.tx + (shelfView ? view.x * 0.12 : 0), cam.ty - (shelfView ? view.y * 0.08 : 0), cam.tz)
+      camera.position.set(cam.px + (shelfView ? view.x * 1.5 : 0), cam.py + (shelfView ? 0.8 + view.y * 0.4 : 0), cam.pz)
+      camera.lookAt(cam.tx, cam.ty, cam.tz)
       comps.forEach((c) => {
         c.g.position.z = c.lift * 0.32
         c.g.position.y = c.lift * 0.04
@@ -1269,9 +1300,9 @@ export default function BookShelf3D({ shelves, onOpen }) {
 
       {/* the section's projects as a pile of hardbound books (its own canvas, over this sleeping one) */}
       {ui.mode === 'stack' && !ui.transitioning && sec && ui.layout === 'books' && (
-        <div className="bk-motion absolute inset-0 overflow-hidden" style={{ padding: '120px clamp(16px, 3vw, 40px) 24px', animation: 'bk-books-in 0.8s cubic-bezier(.2,.8,.2,1) both' }}>
+        <div className="bk-motion absolute inset-0 overflow-hidden" style={{ padding: '140px clamp(16px, 3vw, 40px) 24px', animation: 'bk-books-in 0.8s cubic-bezier(.2,.8,.2,1) both' }}>
           <div className="mx-auto h-full w-full max-w-[1500px]">
-            <BookStack3D key={sec.id} shelves={[sec]} onOpen={(pr) => { sfx.click(); onOpen?.(pr) }} />
+            <ProjectBook key={sec.id} items={sec.items} onOpen={(pr) => { sfx.click(); onOpen?.(pr) }} />
           </div>
         </div>
       )}
@@ -1282,11 +1313,11 @@ export default function BookShelf3D({ shelves, onOpen }) {
       {/* stack: back, section name, arrows, caption, swipe guide */}
       {ui.mode === 'stack' && !ui.transitioning && sec && (
         <>
-          <button type="button" onClick={goBack} className="bk-btn" style={{ position: 'absolute', left: 'clamp(16px, 3vw, 40px)', top: 84 }}>
+          <button type="button" onClick={goBack} className="bk-btn" style={{ position: 'absolute', left: 'clamp(16px, 3vw, 40px)', top: -8 }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg>
             Go back to library
           </button>
-          <div role="group" aria-label="View" className="bk-seg absolute" style={{ left: '50%', top: 81, transform: 'translateX(-50%)' }}>
+          <div role="group" aria-label="View" className="bk-seg absolute" style={{ left: '50%', top: -8, transform: 'translateX(-50%)' }}>
             {[
               ['books', 'Hardbound books', <><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" /></>],
               ['bento', 'Bento grid', <><rect width="7" height="9" x="3" y="3" rx="1" /><rect width="7" height="5" x="14" y="3" rx="1" /><rect width="7" height="9" x="14" y="12" rx="1" /><rect width="7" height="5" x="3" y="16" rx="1" /></>],
@@ -1296,7 +1327,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
               </button>
             ))}
           </div>
-          <p className="pointer-events-none absolute text-right" style={{ right: 'clamp(16px, 3vw, 40px)', top: 96, fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: SOFT }}>{sec.title}</p>
+          <p className="pointer-events-none absolute text-right" style={{ right: 'clamp(16px, 3vw, 40px)', top: 0, fontFamily: MONO, fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: SOFT }}>{sec.title}</p>
           {ui.layout === 'stack' && sec.items.length > 1 && (
             <>
               <div className="bk-edge bk-edge-l absolute flex items-center" style={{ left: 0, top: '26%', height: '48%', width: 'clamp(120px, 15vw, 200px)', paddingLeft: 'clamp(16px, 3vw, 40px)' }}>

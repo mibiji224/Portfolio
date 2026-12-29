@@ -6,6 +6,7 @@ import { usePortfolioData } from '../hooks/usePortfolioData'
 import {
   WORK_EXPERIENCE, LEADERSHIP_ROLES, FALLBACK_EDUCATION, CERTIFICATIONS, FALLBACK_PROJECTS,
 } from '../data/profile'
+import ToolChip from './ToolChip'
 import { SERVICES, PROJECT_TAGS, PROCESS, STACK, ABOUT, ALSO_BRINGS } from '../data/services'
 import { SANS, MONO } from '../lib/fonts'
 import ProjectModal from './ProjectModal'
@@ -293,7 +294,7 @@ export default function Page() {
           {STACK.map((g) => (
             <div key={g.group} data-reveal>
               <p className="mb-3" style={label}>{g.group}</p>
-              <div className="flex flex-wrap gap-2">{g.items.map((t, i) => <Tag key={t} i={i}>{t}</Tag>)}</div>
+              <div className="flex flex-wrap gap-2">{g.items.map((t) => <ToolChip key={t} name={t} />)}</div>
             </div>
           ))}
         </div>
