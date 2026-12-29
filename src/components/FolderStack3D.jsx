@@ -8,13 +8,15 @@ import { sfx } from '../lib/sound'
 // A pile of paper folders, one per service, in 3D. Hover (or tap) a folder and it swings open
 // like a jaw, tipping the folders above it while three sheets stand up inside. Drag to turn the
 // pile. Folder colours and tab names are set here; the sheets are drawn from data/services.js.
+// the same aged-leather palette as the books on the library shelf: slate blue, burgundy, tan, teal,
+// dusty purple and moss, with a warm cream for the lettering
 const LOOK = {
-  software: { name: 'Software', color: '#2348d6', text: '#ffffff', paper: '#e4e9ff' },
-  web: { name: 'Web', color: '#f0432b', text: '#ffffff', paper: '#ffe6df' },
-  frontend: { name: 'Frontend', color: '#fbb71b', text: '#35091f', paper: '#fff1cf' },
-  design: { name: 'UI/UX', color: '#12806f', text: '#ffffff', paper: '#d9f2ea' },
-  mobile: { name: 'Mobile', color: '#b596f2', text: '#35091f', paper: '#efe8ff' },
-  ai: { name: 'AI', color: '#fff0d2', text: '#35091f', paper: '#fbf7ec' },
+  software: { name: 'Software', color: '#3e4d69', text: '#f6ecd4', paper: '#dfe4ee' },
+  web: { name: 'Web', color: '#7d3d42', text: '#f6ecd4', paper: '#f0dcdc' },
+  frontend: { name: 'Frontend', color: '#ad7541', text: '#f6ecd4', paper: '#f2e3cf' },
+  design: { name: 'UI/UX', color: '#315a61', text: '#f6ecd4', paper: '#d8e8e8' },
+  mobile: { name: 'Mobile', color: '#685174', text: '#f6ecd4', paper: '#e8dff0' },
+  ai: { name: 'AI', color: '#65734d', text: '#f6ecd4', paper: '#e3ead8' },
 }
 const INK = '#35091f'
 const START_OPEN = 2

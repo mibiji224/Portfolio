@@ -2,6 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Kaushan Script (SIL OFL): the pirate's brush-lettered note on the book's sound prompt */
+@font-face { font-family: 'Kaushan Script'; src: url('/fonts/KaushanScript-Regular.ttf') format('truetype'); font-display: swap; }
+
 html { scroll-behavior: smooth; }
 /* the colour lives on <html> only: a <body> background would paint over the fixed paper layer */
 html { background: #f1f0ea; }

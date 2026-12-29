@@ -232,7 +232,8 @@ export default function BookGate({ onOpen, onDone }) {
   }, [])
 
   const go = (withSound) => api.current ? api.current.open(withSound) : (onOpen?.(), sound.setMuted(!withSound), onDone?.())
-  const btn = { fontFamily: SANS, fontSize: 15, fontWeight: 500, padding: "12px 20px" }
+  const HAND = "'Kaushan Script', 'Brush Script MT', cursive"
+  const btn = { fontFamily: SANS, fontSize: 15, fontWeight: 500, padding: '12px 22px' } // the buttons stay in the site's plain modern type
   return (
     <div ref={wrap} role="dialog" aria-modal="true" aria-label="Open the book to enter the site" className="fixed inset-0" style={{ zIndex: 100, background: 'radial-gradient(circle at 50% 46%, #f3f2ed 0%, #ebeae3 100%)' }}>
       <style>{'@keyframes bg-pop { from { opacity: 0; transform: translateY(14px) scale(.97) } to { opacity: 1; transform: none } } @media (prefers-reduced-motion: reduce) { [role=alertdialog] { animation: none !important } }'}</style>
@@ -261,11 +262,12 @@ export default function BookGate({ onOpen, onDone }) {
             <div aria-hidden="true" className="absolute" style={{ inset: -7, background: '#fffdf6', filter: 'url(#torn-rim)' }} />
             <div aria-hidden="true" className="absolute inset-0" style={{ background: '#f6f0e1', filter: 'url(#torn-paper)' }} />
             <div className="relative px-7 py-11 text-center">
-              <p id="gate-q" style={{ fontFamily: SERIF, fontStyle: 'italic', fontSize: 'clamp(22px, 2.6vw, 28px)', color: '#2b1d16' }}>Open it with sound?</p>
-              <p className="mt-3" style={{ fontFamily: SANS, fontSize: 15, lineHeight: 1.6, color: '#4a463f' }}>The site has a little sound: pencil scratches and soft chimes. You can change your mind with the sound switch at any time.</p>
+              {/* written out like a pirate's note, in an inky hand */}
+              <p id="gate-q" style={{ fontFamily: HAND, fontSize: 'clamp(30px, 3.6vw, 42px)', lineHeight: 1.15, color: '#2b1d16' }}>Ahoy! Open it with sound?</p>
+              <p className="mt-3" style={{ fontFamily: HAND, fontSize: 'clamp(17px, 1.9vw, 21px)', lineHeight: 1.45, color: '#3d2c1c' }}>Me ship be full o' pencil scratches and soft chimes. Ye can change yer mind with the sound switch whenever ye like.</p>
               <div className="mt-7 flex flex-wrap justify-center gap-3">
-                <button type="button" autoFocus onClick={() => go(true)} className="glass-btn glass-btn-dark" style={btn}>Continue with sound</button>
-                <button type="button" onClick={() => go(false)} className="glass-btn" style={btn}>Continue without</button>
+                <button type="button" autoFocus onClick={() => go(true)} className="glass-btn glass-btn-dark" style={btn}>Aye, with sound</button>
+                <button type="button" onClick={() => go(false)} className="glass-btn" style={btn}>Nay, in silence</button>
               </div>
             </div>
           </div>
