@@ -49,6 +49,12 @@ const DIM_X = L - 34 // the vertical dimension line, left of the word
 const TOP = cap - CLEAR
 const BOT = base + CLEAR
 
+// the ink: each letter has a wavy-topped clip that rises from below the word to above it
+const INK_H = NAME_GLYPHS.box.y2 - NAME_GLYPHS.box.y1 + 120
+const INK_BELOW = NAME_GLYPHS.box.y2 + 40
+const INK_TOP = NAME_GLYPHS.box.y1 - 26
+const inkWave = (w) => `M0 0 C${w * 0.2} -10 ${w * 0.35} 10 ${w * 0.5} 0 S${w * 0.85} -10 ${w} 2 V${INK_H} H0 Z`
+
 const rand = gsap.utils.random
 
 // A pencil line: not perfectly straight, a few thousandths off, like a hand on a ruler.
@@ -95,6 +101,7 @@ export default function Intro() {
 
       if (reduce) {
         paint.render(paint.total + 1)
+        gsap.set(qa('.ink-wave'), { x: (_, el) => +el.dataset.x, y: INK_TOP })
         gsap.set(qa('.pencil, .sketch, .note'), { autoAlpha: 0 })
         gsap.set(qa('.cue'), { autoAlpha: 1 })
         intro.finish()
@@ -108,6 +115,7 @@ export default function Intro() {
         const wob = el.dataset.pass === '0' ? 0.7 : 1.1
         el.firstChild.setAttribute('d', g.o === 'h' ? sketchLine(0, 6, 1000, 6, wob) : sketchLine(6, 0, 6, 1000, wob))
       })
+      gsap.set(qa('.ink-wave'), { x: (_, el) => +el.dataset.x, y: INK_BELOW })
       gsap.set(qa('.sketch'), { drawSVG: '0%' })
       gsap.set(qa('.note, .dim'), { autoAlpha: 0 })
 
@@ -157,7 +165,11 @@ export default function Intro() {
       // paint (watercolor is transparent, so it shows through)
       tl.to(qa('.pencil, .note'), { autoAlpha: 0, duration: 1.4, ease: 'power1.inOut' }, PAINT_AT + 0.8)
       tl.to(qa('.sketch'), { strokeOpacity: 0.35, duration: 1.4, ease: 'power1.inOut' }, PAINT_AT + 0.8)
-      tl.to(q('.cue'), { autoAlpha: 1, duration: 0.8 }, PAINT_AT + paint.total * 0.8)
+      // 3. INK: once the watercolor has settled, black ink wells up through each letter in turn, from
+      // the baseline to the top, its surface a little wavy like a liquid finding its level.
+      const INK_AT = PAINT_AT + paint.total + 0.35
+      tl.to(qa('.ink-wave'), { y: INK_TOP, duration: 1.5, ease: 'power2.inOut', stagger: 0.17 }, INK_AT)
+      tl.to(q('.cue'), { autoAlpha: 1, duration: 0.8 }, INK_AT + 1.4)
       gsap.fromTo(q('.cue-wheel'), { y: 0, autoAlpha: 1 }, { y: 12, autoAlpha: 0, duration: 1.3, ease: 'power1.in', repeat: -1, repeatDelay: 0.3 })
       gsap.fromTo(q('.cue-arrow'), { y: -3 }, { y: 4, duration: 0.9, ease: 'sine.inOut', repeat: -1, yoyo: true })
     }, root)
@@ -286,6 +298,22 @@ export default function Intro() {
       </svg>
       {/* watercolor is rendered here, exactly over the drawing (multiplied, so the pencil shows through) */}
       <canvas style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', mixBlendMode: 'multiply' }} />
+      {/* black ink, over the watercolor, rising through each letter once the paint is down */}
+      <svg aria-hidden="true" viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
+        <defs>
+          <filter id="ink-edge" x="-3%" y="-6%" width="106%" height="112%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="3" seed="3" result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+          {NAME_GLYPHS.letters.map((l, i) => {
+            const w = l.box.x2 - l.box.x1 + 40
+            return <clipPath key={i} id={`ink-${i}`}><path className="ink-wave" data-x={l.box.x1 - 20} d={inkWave(w)} /></clipPath>
+          })}
+        </defs>
+        <g filter="url(#ink-edge)" fill="#191715">
+          {NAME_GLYPHS.letters.map((l, i) => <path key={i} d={l.d} clipPath={`url(#ink-${i})`} />)}
+        </g>
+      </svg>
       </div>
       {/* sound switch */}
       {typeof window !== 'undefined' && window.AudioContext !== undefined && (
