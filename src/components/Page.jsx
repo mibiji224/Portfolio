@@ -13,7 +13,6 @@ import HandTitle from './HandTitle'
 import { writeOn } from '../lib/handWrite'
 import Scribble from './Scribble'
 import { sound, useMuted } from '../lib/sound'
-import { hand } from '../lib/hand'
 
 gsap.registerPlugin(ScrollTrigger, DrawSVGPlugin)
 
@@ -120,8 +119,7 @@ function ServiceStack() {
     return () => io.disconnect()
   }, [])
   return (
-    // full width of the screen and a full screen tall, so the shelf fills the page
-    <div ref={box} style={{ minHeight: 'max(100svh, 640px)', marginLeft: 'calc(50% - 50vw)', marginRight: 'calc(50% - 50vw)' }}>
+    <div ref={box} style={{ minHeight: 'clamp(460px, calc(100svh - 240px), 780px)' }}>
       {near && (
         <Suspense fallback={<p style={{ ...label, textAlign: 'center', paddingTop: 120 }}>Stacking the folders…</p>}>
           <FolderStack3D />
@@ -231,14 +229,21 @@ export default function Page() {
   useLayoutEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
     const ctx = gsap.context(() => {
-      gsap.set('[data-reveal]', { autoAlpha: 0, y: 28 })
-      ScrollTrigger.batch('[data-reveal]', {
+      // Anything already revealed stays revealed when this runs again (the data arriving late must
+      // not hide a heading that was already written); anything on screen or above it shows at once.
+      const vh = window.innerHeight
+      const waiting = gsap.utils.toArray('[data-reveal]').filter((el) => {
+        if (el.dataset.revealed) return false
+        if (el.getBoundingClientRect().top < vh * 0.9 && window.scrollY > 0) { el.dataset.revealed = '1'; return false }
+        return true
+      })
+      gsap.set(waiting, { autoAlpha: 0, y: 28 })
+      ScrollTrigger.batch(waiting, {
         start: 'top 90%',
         once: true,
-        onEnter: (els) => gsap.to(els, { autoAlpha: 1, y: 0, duration: 0.9, stagger: 0.08, ease: 'power3.out' }),
+        onEnter: (els) => { els.forEach((e) => { e.dataset.revealed = '1' }); gsap.to(els, { autoAlpha: 1, y: 0, duration: 0.9, stagger: 0.08, ease: 'power3.out' }) },
       })
-      // each heading is written out by hand as it arrives; the scribble in the margin leads to the next
-      hand.reset()
+      // each heading is written out by hand as it arrives; the scribble behind the page leads to the next
       gsap.utils.toArray('.hand').forEach((el, i) => writeOn(el, i))
       ScrollTrigger.refresh()
     }, root)
@@ -258,6 +263,8 @@ export default function Page() {
 
   return (
     <main ref={root} className="relative" style={{ color: INK, fontFamily: SANS, overflowX: 'clip' }}>
+      {/* the scribble is the first thing in the page, so everything else paints over it */}
+      {!window.matchMedia('(prefers-reduced-motion: reduce)').matches && <Scribble rootRef={root} />}
       <Nav />
 
       <Section id="services" compact n="01" name="Services" title="What I can build for you"
@@ -361,7 +368,6 @@ export default function Page() {
           <a href="https://github.com/mibiji224" target="_blank" rel="noreferrer" className="underline underline-offset-4" style={{ fontWeight: 500 }}>GitHub ↗</a>
         </p>
       </Section>
-      {!window.matchMedia('(prefers-reduced-motion: reduce)').matches && <Scribble rootRef={root} />}
     </main>
   )
 }
