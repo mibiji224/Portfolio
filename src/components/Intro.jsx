@@ -6,6 +6,7 @@ import { NAME_GLYPHS } from '../data/nameGlyphs'
 import { createWatercolor } from '../lib/watercolor'
 import { createPencilSound } from '../lib/pencilSound'
 import { sound, useMuted } from '../lib/sound'
+import { intro } from '../lib/intro'
 
 gsap.registerPlugin(DrawSVGPlugin)
 
@@ -96,6 +97,7 @@ export default function Intro() {
         paint.render(paint.total + 1)
         gsap.set(qa('.pencil, .sketch, .note'), { autoAlpha: 0 })
         gsap.set(qa('.cue'), { autoAlpha: 1 })
+        intro.finish()
         return
       }
 
@@ -110,7 +112,7 @@ export default function Intro() {
       gsap.set(qa('.note, .dim'), { autoAlpha: 0 })
 
       // with sound, the intro waits (paused) until it is known whether the browser allows it
-      const tl = gsap.timeline({ paused: !!snd })
+      const tl = gsap.timeline({ paused: !!snd, onComplete: () => intro.finish() })
       tlRef.current = tl
       const start = (i) => (GRID[i].key ? 0.3 + i * 0.16 : 1.0 + rand(0, 0.7))
 
@@ -289,7 +291,7 @@ export default function Intro() {
       {typeof window !== 'undefined' && window.AudioContext !== undefined && (
         <button type="button" aria-label={muted ? 'Turn the pencil sound on' : 'Turn the pencil sound off'}
           onClick={() => sound.setMuted(!muted)}
-          style={{ position: 'absolute', left: 'clamp(16px, 3vw, 40px)', bottom: 28, display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 0, padding: 4, cursor: 'pointer', color: '#2b2824', fontFamily: 'Oswald, sans-serif', fontSize: 12, letterSpacing: '0.24em', textTransform: 'uppercase', opacity: 0.75 }}>
+          className="glass-btn" style={{ position: 'absolute', left: 'clamp(16px, 3vw, 40px)', bottom: 22, padding: '9px 16px', color: '#2b2824', fontFamily: 'Oswald, sans-serif', fontSize: 12, letterSpacing: '0.24em', textTransform: 'uppercase' }}>
           <svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M1.5 5.5h3L8.5 2v12L4.5 10.5h-3z" />
             {muted ? <path d="M12 5.5l4.5 5M16.5 5.5l-4.5 5" /> : <path d="M11.5 5.2a4 4 0 0 1 0 5.6M13.8 3a7 7 0 0 1 0 10" />}

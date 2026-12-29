@@ -7,3 +7,19 @@ html { scroll-behavior: smooth; }
 html { background: #f1f0ea; }
 body { margin: 0; font-family: 'Söhne', 'Helvetica Neue', Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* ---- buttons: fully round, flat ------------------------------------------------------------ */
+.glass-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 9999px; cursor: pointer; color: #1f1d1a; text-decoration: none; white-space: nowrap;
+  background: transparent; border: 1px solid #1f1d1a;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+.glass-btn:hover { background: #1f1d1a; color: #f3f2ed; }
+.glass-btn:active { transform: scale(0.97); }
+.glass-btn:focus-visible { outline: 2px solid #1f1d1a; outline-offset: 3px; }
+.glass-btn:disabled { opacity: 0.5; cursor: default; }
+/* the filled kind: the main choice, or a selected pill */
+.glass-btn-dark, .glass-btn[aria-pressed='true'], .glass-btn[aria-selected='true'] { background: #1f1d1a; color: #f3f2ed; }
+.glass-btn-dark:hover, .glass-btn[aria-pressed='true']:hover, .glass-btn[aria-selected='true']:hover { background: #3a3630; }
+.glass-icon { width: 40px; height: 40px; padding: 0; }

@@ -9,7 +9,11 @@ import {
 import { SERVICES, PROJECT_TAGS, PROCESS, STACK, ABOUT, ALSO_BRINGS } from '../data/services'
 import { SANS, MONO } from '../lib/fonts'
 import ProjectModal from './ProjectModal'
+import HandTitle from './HandTitle'
+import { writeOn } from '../lib/handWrite'
+import Scribble from './Scribble'
 import { sound, useMuted } from '../lib/sound'
+import { hand } from '../lib/hand'
 
 gsap.registerPlugin(ScrollTrigger, DrawSVGPlugin)
 
@@ -54,16 +58,10 @@ function useContent() {
 function Section({ id, n, name, title, lead, children, flush, compact }) {
   return (
     <section id={id} className={`relative mx-auto w-full max-w-6xl px-6 ${compact ? 'pt-14 md:pt-16' : 'pt-20 md:pt-28'} ${flush ? 'pb-0' : 'pb-20 md:pb-28'}`} style={{ scrollMarginTop: 40 }}>
-      <header className={compact ? 'mb-3' : flush ? 'mb-6' : 'mb-12 md:mb-16'} data-reveal>
+      <header className={compact ? 'mb-5' : flush ? 'mb-8' : 'mb-12 md:mb-16'} data-reveal>
         <p style={label}>{n} — {name}</p>
-        <h2 className={`${compact ? 'mt-2 text-3xl md:text-4xl' : 'mt-4 text-4xl md:text-6xl'} max-w-4xl`} style={h}>{title}</h2>
-        {lead && <p className={`${compact ? 'mt-2 text-[15px]' : 'mt-5 text-[17px]'} max-w-2xl leading-relaxed`} style={{ color: SOFT }}>{lead}</p>}
-        {/* a pencil rule that draws itself as the section arrives (not in the compact header) */}
-        {!compact && (
-          <svg className="rule mt-8 block w-full" height="6" viewBox="0 0 1000 6" preserveAspectRatio="none" fill="none" aria-hidden="true">
-            <path d="M0 3 L1000 3" stroke={PENCIL} strokeWidth="1" strokeOpacity="0.7" vectorEffect="non-scaling-stroke" />
-          </svg>
-        )}
+        <h2 className={`${compact ? 'mt-2 text-3xl md:text-4xl' : 'mt-4 text-4xl md:text-6xl'} max-w-4xl`} style={h}><HandTitle text={title} /></h2>
+        {lead && <p className={`${compact ? 'mt-3 text-[15px]' : 'mt-5 text-[17px]'} max-w-2xl leading-relaxed`} style={{ color: SOFT }}>{lead}</p>}
       </header>
       {children}
     </section>
@@ -98,13 +96,13 @@ function Nav() {
       <a href="#top" onClick={goTo('top')} style={{ ...h, fontSize: 17 }}>Desiree Soronio</a>
       <div className="flex items-center gap-6 text-[14px]" style={{ color: INK }}>
         {items.map(([id, t]) => <a key={id} href={`#${id}`} onClick={goTo(id)} className="hidden underline-offset-4 hover:underline md:inline">{t}</a>)}
-        <button type="button" onClick={() => sound.setMuted(!muted)} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} title={muted ? 'Sound off' : 'Sound on'} className="p-1" style={{ opacity: 0.8 }}>
+        <button type="button" onClick={() => sound.setMuted(!muted)} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} title={muted ? 'Sound off' : 'Sound on'} className="glass-btn glass-icon" style={{ width: 36, height: 36 }}>
           <svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M1.5 5.5h3L8.5 2v12L4.5 10.5h-3z" />
             {muted ? <path d="M12 5.5l4.5 5M16.5 5.5l-4.5 5" /> : <path d="M11.5 5.2a4 4 0 0 1 0 5.6M13.8 3a7 7 0 0 1 0 10" />}
           </svg>
         </button>
-        <a href="#contact" onClick={goTo('contact')} className="border px-4 py-1.5 transition-colors hover:bg-[#1f1d1a] hover:text-[#f3f2ed]" style={{ borderColor: INK, fontWeight: 500 }}>Start a project</a>
+        <a href="#contact" onClick={goTo('contact')} className="glass-btn glass-btn-dark px-5 py-2" style={{ fontWeight: 500 }}>Start a project</a>
       </div>
     </nav>
   )
@@ -122,7 +120,8 @@ function ServiceStack() {
     return () => io.disconnect()
   }, [])
   return (
-    <div ref={box} style={{ minHeight: 'clamp(460px, calc(100svh - 240px), 780px)' }}>
+    // full width of the screen and a full screen tall, so the shelf fills the page
+    <div ref={box} style={{ minHeight: 'max(100svh, 640px)', marginLeft: 'calc(50% - 50vw)', marginRight: 'calc(50% - 50vw)' }}>
       {near && (
         <Suspense fallback={<p style={{ ...label, textAlign: 'center', paddingTop: 120 }}>Stacking the folders…</p>}>
           <FolderStack3D />
@@ -132,8 +131,8 @@ function ServiceStack() {
   )
 }
 
-// the projects: a 3D shelf with a section each for software, graphics and creative arts; opening
-// one gives a stack of booklets to swipe through. Loaded on demand: three.js is heavy.
+// the projects: a 3D library with a section each for software, graphics and creative arts; opening
+// one gives a pile of hardbound books, one per project. Loaded on demand: three.js is heavy.
 const BookShelf3D = lazy(() => import('./BookShelf3D'))
 
 function ProjectShelf({ shelves }) {
@@ -197,8 +196,8 @@ function Contact() {
       <input name="subject" required maxLength={150} placeholder="Project in a line" aria-label="Project in a line" className={field} style={st} />
       <textarea name="message" required maxLength={5000} rows={5} placeholder="Tell me about it: what you need, who it is for, and when." aria-label="Message" className={field} style={st} />
       <div className="flex items-center gap-6">
-        <button disabled={state === 'sending'} className="border px-8 py-3 text-[15px] transition-colors hover:bg-[#1f1d1a] hover:text-[#f3f2ed] disabled:opacity-50"
-          style={{ borderColor: INK, color: INK, fontFamily: SANS, fontWeight: 500 }}>
+        <button disabled={state === 'sending'} className="glass-btn glass-btn-dark px-9 py-3 text-[15px]"
+          style={{ fontFamily: SANS, fontWeight: 500 }}>
           {state === 'sending' ? 'Sending…' : 'Send message'}
         </button>
         <p role="status" className="text-sm" style={{ color: SOFT }}>
@@ -238,9 +237,9 @@ export default function Page() {
         once: true,
         onEnter: (els) => gsap.to(els, { autoAlpha: 1, y: 0, duration: 0.9, stagger: 0.08, ease: 'power3.out' }),
       })
-      gsap.utils.toArray('.rule path').forEach((p) => {
-        gsap.fromTo(p, { drawSVG: '0%' }, { drawSVG: '100%', duration: 1.4, ease: 'power2.inOut', scrollTrigger: { trigger: p, start: 'top 92%', once: true } })
-      })
+      // each heading is written out by hand as it arrives; the scribble in the margin leads to the next
+      hand.reset()
+      gsap.utils.toArray('.hand').forEach((el, i) => writeOn(el, i))
       ScrollTrigger.refresh()
     }, root)
     return () => ctx.revert()
@@ -362,6 +361,7 @@ export default function Page() {
           <a href="https://github.com/mibiji224" target="_blank" rel="noreferrer" className="underline underline-offset-4" style={{ fontWeight: 500 }}>GitHub ↗</a>
         </p>
       </Section>
+      {!window.matchMedia('(prefers-reduced-motion: reduce)').matches && <Scribble rootRef={root} />}
     </main>
   )
 }

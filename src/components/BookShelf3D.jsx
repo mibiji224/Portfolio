@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import gsap from 'gsap'
 import { SANS, MONO } from '../lib/fonts'
 import { sfx } from '../lib/sound'
+import BookStack3D from './BookStack3D'
 
 /*
  * The projects, as a shelf of books you can pick up.
@@ -330,7 +331,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
   const mount = useRef(null)
   const labelRefs = useRef([])
   const engine = useRef(null)
-  const [ui, setUi] = useState({ layout: 'stack', mode: 'shelf', section: null, hover: null, top: 0, swiped: false, transitioning: false, failed: false })
+  const [ui, setUi] = useState({ layout: 'books', mode: 'shelf', section: null, hover: null, top: 0, swiped: false, transitioning: false, failed: false })
 
   const onOpenRef = useRef(onOpen)
   useEffect(() => { onOpenRef.current = onOpen }, [onOpen])
@@ -685,12 +686,12 @@ export default function BookShelf3D({ shelves, onOpen }) {
       viewTarget.x = 0; viewTarget.y = 0
       setHover(-1)
       buildStack(sec)
-      setUi((u) => ({ ...u, transitioning: true, hover: null, layout: 'stack' }))
+      setUi((u) => ({ ...u, transitioning: true, hover: null, layout: 'books' }))
       dom.style.cursor = 'default'
       const tl = gsap.timeline({ onComplete: () => {
         busy = false
         setUi((u) => ({ ...u, transitioning: false }))
-        drainWheel()
+        setLayout('books') // the hardbound pile (drawn by its own canvas) takes over; this scene sleeps
       } })
       tl.timeScale(speed)
       // Clear the shelf upward first. Only after it leaves the scene do the project books appear.
@@ -702,22 +703,12 @@ export default function BookShelf3D({ shelves, onOpen }) {
         shelf.position.y = 0
         stack.position.set(0, 0, 0)
         stack.scale.setScalar(1)
-        stack.visible = true
-        stackGround.visible = true
-        stackGround.material.opacity = 0
-        books.forEach((b) => { b.lift = 6; place(b) })
+        stack.visible = false // the section's books are the hardbound pile, in the overlay
+        stackGround.visible = false
         setUi((u) => ({ ...u, mode: 'stack', section: k, top: 0, hover: null, swiped: false, transitioning: true }))
         dom.style.cursor = 'grab'
       }, 0.74)
       tl.to(cam, { ...stackPose(), duration: 0.95, ease: 'power3.inOut' }, 0.74)
-      tl.to(stackGround.material, { opacity: stackGroundOpacity, duration: 0.85, ease: 'power1.out' }, 0.84)
-      // Drop the books bottom-up, with a restrained rebound at each landing.
-      books.slice(0, SHOWN).reverse().forEach((book, j) => {
-        const at = 0.84 + j * 0.11
-        tl.to(book, { lift: 0, duration: 0.38, ease: 'power2.in' }, at)
-        tl.to(book, { lift: 0.075, duration: 0.08, ease: 'power1.out' }, at + 0.38)
-        tl.to(book, { lift: 0, duration: 0.16, ease: 'power2.inOut' }, at + 0.46)
-      })
       sfx.open()
     }
 
@@ -736,7 +727,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
           stack.position.set(0, 0, 0); stack.scale.setScalar(1)
           stackGround.material.opacity = stackGroundOpacity
           mode = 'shelf'; dom.style.cursor = 'default'; busy = false
-          setUi((u) => ({ ...u, mode: 'shelf', section: null, hover: null, transitioning: false, layout: 'stack' }))
+          setUi((u) => ({ ...u, mode: 'shelf', section: null, hover: null, transitioning: false, layout: 'books' }))
         },
       })
       tl.timeScale(speed)
@@ -921,7 +912,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
 
     // Stack <-> bento. In bento the canvas fades out and stops drawing entirely.
     const setLayout = (v) => {
-      if (v === 'bento') {
+      if (v === 'bento' || v === 'books') {
         bentoOn = true
         drag = null
         setBookPeek(hoverBook, 0)
@@ -1030,8 +1021,8 @@ export default function BookShelf3D({ shelves, onOpen }) {
   }
   // From the bento view, bring the 3D stack back first so the books can go back onto the shelf.
   const goBack = () => {
-    if (ui.layout === 'bento') {
-      setUi((u) => ({ ...u, layout: 'stack' }))
+    if (ui.layout === 'bento' || ui.layout === 'books') {
+      setUi((u) => ({ ...u, layout: 'books' }))
       e.current?.setLayout('stack')
       window.setTimeout(() => e.current?.back(), 380)
     } else e.current?.back()
@@ -1046,23 +1037,24 @@ export default function BookShelf3D({ shelves, onOpen }) {
       onKeyDown={(ev) => {
         if (ui.mode !== 'stack' || ui.transitioning) return
         if (ev.key === 'Escape') { goBack(); return }
-        if (ui.layout === 'bento') return
+        if (ui.layout !== 'stack') return
         if (ev.key === 'ArrowLeft') { ev.preventDefault(); e.current?.step('prev', 1) }
         if (ev.key === 'ArrowRight') { ev.preventDefault(); e.current?.step('next', -1) }
       }}>
       <style>{`
         @keyframes bk-swipe { 0% { transform: translateX(-26px); opacity: 0 } 18% { opacity: 1 } 82% { opacity: 1 } 100% { transform: translateX(26px); opacity: 0 } }
+        @keyframes bk-books-in { from { opacity: 0; transform: translateY(40px) scale(0.97) } to { opacity: 1; transform: none } }
         @keyframes bk-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-7px) } }
         /* buttons, after shadcn/ui: soft border, small radius, subtle shadow, visible focus ring */
-        .bk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid rgba(31,29,26,0.16); background: rgba(252,251,247,0.94); color: ${INK}; font: 500 14px/20px ${SANS}; box-shadow: 0 1px 2px rgba(31,29,26,0.07); cursor: pointer; white-space: nowrap; transition: background-color .15s, border-color .15s, box-shadow .15s, transform .15s, opacity .25s }
+        .bk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 18px; border-radius: 9999px; border: 1px solid rgba(31,29,26,0.16); background: rgba(252,251,247,0.94); color: ${INK}; font-family: ${SANS}; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; box-shadow: 0 1px 2px rgba(31,29,26,0.08); transition: background-color .15s, border-color .15s, transform .15s }
         .bk-btn:hover { background: #fff; border-color: rgba(31,29,26,0.28) }
         .bk-btn:active { transform: scale(0.97) }
         .bk-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px ${PAPER}, 0 0 0 4px rgba(31,29,26,0.6) }
         .bk-btn svg { flex: none }
-        .bk-icon { width: 40px; padding: 0 }
-        /* segmented toggle, after shadcn ToggleGroup / Tabs */
-        .bk-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: rgba(233,230,221,0.94); border: 1px solid rgba(31,29,26,0.08) }
-        .bk-seg button { display: grid; place-items: center; width: 36px; height: 30px; border-radius: 7px; color: ${SOFT}; cursor: pointer; transition: background-color .15s, color .15s, box-shadow .15s }
+        .bk-icon { width: 40px; height: 40px; padding: 0 }
+        /* segmented toggle: a capsule with round buttons */
+        .bk-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9999px; background: rgba(233,230,221,0.94); border: 1px solid rgba(31,29,26,0.08) }
+        .bk-seg button { display: grid; place-items: center; width: 36px; height: 30px; border-radius: 9999px; color: ${SOFT}; cursor: pointer; transition: background-color .15s, color .15s, box-shadow .15s }
         .bk-seg button:hover { color: ${INK} }
         .bk-seg button[aria-pressed='true'] { background: #fcfbf7; color: ${INK}; box-shadow: 0 1px 2px rgba(31,29,26,0.14), 0 0 0 1px rgba(31,29,26,0.05) }
         .bk-seg button:focus-visible { outline: none; box-shadow: 0 0 0 2px ${PAPER}, 0 0 0 4px rgba(31,29,26,0.6) }
@@ -1105,6 +1097,14 @@ export default function BookShelf3D({ shelves, onOpen }) {
         </p>
       )}
 
+      {/* the section's projects as a pile of hardbound books (its own canvas, over this sleeping one) */}
+      {ui.mode === 'stack' && !ui.transitioning && sec && ui.layout === 'books' && (
+        <div className="bk-motion absolute inset-0 overflow-hidden" style={{ padding: '120px clamp(16px, 3vw, 40px) 24px', animation: 'bk-books-in 0.8s cubic-bezier(.2,.8,.2,1) both' }}>
+          <div className="mx-auto h-full w-full max-w-[1500px]">
+            <BookStack3D key={sec.id} shelves={[sec]} onOpen={(pr) => { sfx.click(); onOpen?.(pr) }} />
+          </div>
+        </div>
+      )}
       {ui.mode === 'stack' && !ui.transitioning && sec && ui.layout === 'bento' && (
         <Bento key={sec.id} items={sec.items} onOpen={(pr) => { sfx.click(); onOpen?.(pr) }} />
       )}
@@ -1118,7 +1118,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
           </button>
           <div role="group" aria-label="View" className="bk-seg absolute" style={{ left: '50%', top: 81, transform: 'translateX(-50%)' }}>
             {[
-              ['stack', '3D stack', <><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" /></>],
+              ['books', 'Hardbound books', <><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" /></>],
               ['bento', 'Bento grid', <><rect width="7" height="9" x="3" y="3" rx="1" /><rect width="7" height="5" x="14" y="3" rx="1" /><rect width="7" height="9" x="14" y="12" rx="1" /><rect width="7" height="5" x="3" y="16" rx="1" /></>],
             ].map(([v, label, icon]) => (
               <button key={v} type="button" aria-pressed={ui.layout === v} aria-label={label} title={label} onClick={() => pick(v)}>

@@ -88,7 +88,7 @@ function drawSheet(s, look, n, k) {
 function makeStack(host, canvas, onOpen, onCard) {
   let gl
   try { gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }) } catch { return null }
-  gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap
+  gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap
 
   // The pile is built from the bottom up, so the list is reversed: the first service in the list
   // (Software) ends up on TOP of the pile, matching the order of the buttons. Inside this function
@@ -374,8 +374,7 @@ export default function FolderStack3D() {
                 onPointerLeave={() => clearTimeout(dwell.current)}
                 onFocus={(e) => e.currentTarget.matches(':focus-visible') && api.current?.setOpen(i)}
                 onClick={() => { clearTimeout(dwell.current); api.current?.setOpen(i) }}
-                className="flex min-h-[40px] items-center gap-2 rounded-full px-3.5 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-[#1f1d1a]"
-                style={{ background: open === i ? '#1f1d1a' : 'transparent', color: open === i ? '#f3f2ed' : '#1f1d1a', fontFamily: SANS, fontWeight: 500, cursor: 'pointer' }}>
+                className="glass-btn min-h-[40px] px-4 text-[14px]" style={{ fontFamily: SANS, fontWeight: 500 }}>
                 <i style={{ width: 16, height: 12, borderRadius: 2, background: l.color, boxShadow: 'inset 0 0 0 1px rgba(31,29,26,.25)', transform: open === i ? 'translateY(-2px) rotate(-10deg)' : 'none', transition: 'transform .2s' }} />
                 {sv.title}
               </button>
@@ -407,7 +406,7 @@ function ServiceModal({ s, look, n, onClose }) {
     <div role="dialog" aria-modal="true" aria-label={s.title} onClick={onClose}
       className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ background: 'rgba(31,29,26,0.55)', backdropFilter: 'blur(4px)', fontFamily: SANS }}>
       <div onClick={(e) => e.stopPropagation()} className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto" style={{ background: '#fffdf8', color: '#1f1d1a', borderRadius: 6, boxShadow: '0 30px 80px -20px rgba(0,0,0,0.5)' }}>
-        <button type="button" onClick={onClose} aria-label="Close" autoFocus className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-lg border bg-[rgba(252,251,247,0.94)] shadow-sm transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(31,29,26,0.6)]" style={{ borderColor: 'rgba(31,29,26,0.16)', color: look.text === '#ffffff' ? '#1f1d1a' : look.text }}>
+        <button type="button" onClick={onClose} aria-label="Close" autoFocus className="glass-btn absolute right-3 top-3 z-10" style={{ width: 38, height: 38, padding: 0 }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
         </button>
         <div style={{ background: look.color, color: look.text, padding: '28px 32px 24px' }}>
@@ -426,7 +425,7 @@ function ServiceModal({ s, look, n, onClose }) {
             {s.stack.map((x) => <span key={x} className="rounded-full px-3 py-1 text-[13px]" style={{ background: look.paper, fontWeight: 600 }}>{x}</span>)}
           </div>
           {s.proof && <><p className="mt-7" style={head}>Seen in</p><p className="mt-2 text-[15px]">{s.proof.join(', ')}</p></>}
-          <a href="#contact" onClick={onClose} className="mt-8 inline-block border px-4 py-2 text-[14px] transition-colors hover:bg-[#1f1d1a] hover:text-[#f3f2ed]" style={{ borderColor: '#1f1d1a', fontWeight: 500 }}>Start a project</a>
+          <a href="#contact" onClick={onClose} className="glass-btn glass-btn-dark mt-8 px-6 py-2.5 text-[14px]" style={{ fontWeight: 500 }}>Start a project</a>
         </div>
       </div>
     </div>,
