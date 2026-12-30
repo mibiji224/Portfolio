@@ -8,19 +8,20 @@ import { sfx } from '../lib/sound'
 // A pile of paper folders, one per service, in 3D. Hover (or tap) a folder and it swings open
 // like a jaw, tipping the folders above it while three sheets stand up inside. Drag to turn the
 // pile. Folder colours and tab names are set here; the sheets are drawn from data/services.js.
-// the same aged-leather palette as the books on the library shelf: slate blue, burgundy, tan, teal,
-// dusty purple and moss, with a warm cream for the lettering
+// plain brown manila folders: one kraft-paper texture, each folder tinted a slightly different brown
+const BROWNS = ['#e6bf8a', '#dcb27c', '#ecc795', '#d6aa75', '#e2ba85', '#d1a46e']
+const mk = (id, name, i) => ({ name, color: BROWNS[i], text: '#fbf1dc', paper: '#f4e8d2' })
 const LOOK = {
-  software: { name: 'Software', color: '#3e4d69', text: '#f6ecd4', paper: '#dfe4ee' },
-  web: { name: 'Web', color: '#7d3d42', text: '#f6ecd4', paper: '#f0dcdc' },
-  frontend: { name: 'Frontend', color: '#ad7541', text: '#f6ecd4', paper: '#f2e3cf' },
-  design: { name: 'UI/UX', color: '#315a61', text: '#f6ecd4', paper: '#d8e8e8' },
-  mobile: { name: 'Mobile', color: '#685174', text: '#f6ecd4', paper: '#e8dff0' },
-  ai: { name: 'AI', color: '#65734d', text: '#f6ecd4', paper: '#e3ead8' },
+  software: mk('software', 'Software', 0),
+  web: mk('web', 'Web', 1),
+  frontend: mk('frontend', 'Frontend', 2),
+  design: mk('design', 'UI/UX', 3),
+  mobile: mk('mobile', 'Mobile', 4),
+  ai: mk('ai', 'AI', 5),
 }
 const INK = '#35091f'
-const START_OPEN = 2
-export const SHIFT = 0.07 // how far the pile is moved right, as a share of the stage width
+const START_OPEN = 0
+export const SHIFT = 0.03 // how far the pile is moved right, as a share of the stage width
 export const PAD_X = 90
 export const PAD_Y = 130
 export const STAGE_H = 'clamp(460px, calc(100svh - 240px), 780px)'
@@ -52,7 +53,7 @@ const font = (g, w, s, mono) => { g.font = `${w} ${s}px ${mono ? MONO : FONT}` }
 function drawSheet(s, look, n, k) {
   return sheet('#fffdf8', (g) => {
     if (k === 0) {
-      g.fillStyle = look.color; g.fillRect(0, 0, 300, 132)
+      g.fillStyle = '#8a5a2e'; g.fillRect(0, 0, 300, 132)
       g.fillStyle = look.text; font(g, 600, 14, true); g.fillText(`0${n + 1}`, 24, 34)
       font(g, 700, 30, false); wrap(g, s.title, 24, 78, 252, 34)
       g.fillStyle = INK; font(g, 500, 17, false); wrap(g, s.blurb, 24, 176, 252, 25)
@@ -108,15 +109,43 @@ function makeStack(host, canvas, onOpen, onCard) {
   const owned = [] // everything to dispose later
   const own = (x) => { owned.push(x); return x }
 
-  // paper grain, used as a bump map
-  const gc = document.createElement('canvas'); gc.width = gc.height = 256
-  const gx = gc.getContext('2d'); gx.fillStyle = '#808080'; gx.fillRect(0, 0, 256, 256)
-  for (let i = 0; i < 5200; i++) {
-    gx.strokeStyle = `rgba(${Math.random() < 0.5 ? 0 : 255},0,0,.13)`
-    const x = Math.random() * 256, y = Math.random() * 256, a = Math.random() * 6.3
-    gx.beginPath(); gx.moveTo(x, y); gx.lineTo(x + Math.cos(a) * 7, y + Math.sin(a) * 7); gx.stroke()
+  // kraft cardstock, painted pixel by pixel: very fine paper tooth, a faint low-frequency
+  // unevenness in the pulp, thin crossing fibres and a few specks. Used as the colour map (tinted
+  // per folder) and, separately, as the bump map. Kept subtle: real card is mostly flat.
+  const TS = 1024
+  const gc = document.createElement('canvas'); gc.width = gc.height = TS
+  const gx = gc.getContext('2d')
+  const lat = (n) => { const a = new Float32Array(n * n); for (let i = 0; i < a.length; i++) a[i] = Math.random(); return a }
+  const L1 = lat(16), L2 = lat(64)
+  const smp = (A, n, u, v) => { // tileable bilinear value noise
+    const x = u * n, y = v * n, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0
+    const g = (i, j) => A[((j % n + n) % n) * n + ((i % n + n) % n)]
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy)
+    return (g(x0, y0) * (1 - sx) + g(x0 + 1, y0) * sx) * (1 - sy) + (g(x0, y0 + 1) * (1 - sx) + g(x0 + 1, y0 + 1) * sx) * sy
+  }
+  const img = gx.createImageData(TS, TS)
+  for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) {
+    const u = x / TS, v = y / TS
+    const cloud = (smp(L1, 16, u, v) - 0.5) * 0.07 + (smp(L2, 64, u, v) - 0.5) * 0.05
+    const tooth = (Math.random() - 0.5) * 0.07
+    const k = 0.93 + cloud + tooth, o = (y * TS + x) * 4
+    img.data[o] = Math.min(255, 246 * k); img.data[o + 1] = Math.min(255, 238 * k); img.data[o + 2] = Math.min(255, 222 * k); img.data[o + 3] = 255
+  }
+  gx.putImageData(img, 0, 0)
+  gx.lineCap = 'round'
+  for (let i = 0; i < 2600; i++) { // thin fibres, wrapping at the tile edge
+    const x = Math.random() * TS, y = Math.random() * TS, a = Math.random() * 6.3, l = 5 + Math.random() * 16
+    gx.strokeStyle = Math.random() < 0.55 ? `rgba(120,86,50,${0.05 + Math.random() * 0.07})` : `rgba(255,250,240,${0.10 + Math.random() * 0.14})`
+    gx.lineWidth = 0.5 + Math.random() * 0.5
+    gx.beginPath(); gx.moveTo(x, y); gx.quadraticCurveTo(x + Math.cos(a + 0.5) * l * 0.5, y + Math.sin(a + 0.5) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); gx.stroke()
+  }
+  for (let i = 0; i < 220; i++) { // a few darker specks of bark and pulp
+    gx.fillStyle = `rgba(80,52,28,${0.18 + Math.random() * 0.3})`
+    gx.beginPath(); gx.ellipse(Math.random() * TS, Math.random() * TS, 0.5 + Math.random() * 1.1, 0.4 + Math.random() * 0.8, Math.random() * 3, 0, 7); gx.fill()
   }
   const grain = own(new THREE.CanvasTexture(gc)); grain.wrapS = grain.wrapT = THREE.RepeatWrapping
+  grain.colorSpace = THREE.SRGBColorSpace; grain.anisotropy = 8; grain.repeat.set(0.7, 0.7)
+  const bumpTex = own(new THREE.CanvasTexture(gc)); bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping; bumpTex.repeat.set(0.7, 0.7); bumpTex.anisotropy = 8
 
   // page edges
   const ec = document.createElement('canvas'); ec.width = 8; ec.height = 64
@@ -139,10 +168,12 @@ function makeStack(host, canvas, onOpen, onCard) {
     s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y)
     return own(new THREE.ExtrudeGeometry(s, { depth: t * 0.5, bevelEnabled: true, bevelThickness: t * 0.25, bevelSize: 0.012, bevelSegments: 2, curveSegments: 10 }).rotateX(-Math.PI / 2).translate(0, t * 0.25, 0))
   }
-  const label = (s, color) => {
+  const label = (s) => {
     const c = document.createElement('canvas'); c.width = 512; c.height = 176
     const g = c.getContext('2d')
-    g.fillStyle = color; g.font = `700 104px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 256, 94, 480)
+    g.fillStyle = '#f6ead2'; g.beginPath(); g.roundRect(30, 30, 452, 120, 14); g.fill()
+    g.strokeStyle = 'rgba(90,58,28,.45)'; g.lineWidth = 3; g.beginPath(); g.roundRect(40, 40, 432, 100, 9); g.stroke()
+    g.fillStyle = '#3b2412'; g.font = `700 76px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 256, 92, 400)
     const t = own(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
     return t
   }
@@ -150,7 +181,7 @@ function makeStack(host, canvas, onOpen, onCard) {
   const world = new THREE.Group(); scene.add(world)
   const floor = new THREE.Mesh(own(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2)), own(new THREE.ShadowMaterial({ color: '#2b2216', opacity: 0.25 })))
   floor.receiveShadow = true; scene.add(floor)
-  mesh(panel(W - 0.1, D - 0.2, 0.2, 0.36), own(new THREE.MeshStandardMaterial({ color: '#4a3a2c', roughness: 0.6 })), world, -1).position.y = 0.06
+  mesh(panel(W - 0.1, D - 0.2, 0.2, 0.36), own(new THREE.MeshStandardMaterial({ color: '#6b4b2e', roughness: 0.8 })), world, -1).position.y = 0.06
 
   // Each folder sits on the lid of the one below, so opening one tips everything above it.
   const baseG = panel(W, D, 0.12, T), lidG = panel(W, D - 0.06, 0.12, T, 0.42), tabG = panel(1.32, 0.56, 0.14, T)
@@ -160,7 +191,7 @@ function makeStack(host, canvas, onOpen, onCard) {
   const F = []
   let seat = world, seatPos = [0, 0.43, 0]
   FOLDERS.forEach(({ s, look }, i) => {
-    const mat = own(new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.78, bumpMap: grain, bumpScale: 0.9 }))
+    const mat = own(new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.82, map: grain, bumpMap: bumpTex, bumpScale: 0.6 }))
     const g = new THREE.Group()
     g.position.set(...seatPos); g.rotation.y = [0.02, -0.045, 0.03, -0.02, 0.05, -0.035][i % 6]; g.position.x += [0, 0.05, -0.07, 0.06, -0.05, 0.04][i % 6]
     seat.add(g)
@@ -169,7 +200,7 @@ function makeStack(host, canvas, onOpen, onCard) {
     spine.position.set(0, SH / 2 + T / 2, -D / 2 + 0.04); spine.scale.z = 0.55
     const tab = new THREE.Group(); tab.position.set([-1.35, 0, 1.35][i % 3], 0, D / 2 - 0.05); tab.rotation.x = 40 * rad; g.add(tab)
     mesh(tabG, mat, tab, i).position.z = 0.24
-    const lb = new THREE.Mesh(own(new THREE.PlaneGeometry(1.24, 0.426).rotateX(-Math.PI / 2)), own(new THREE.MeshStandardMaterial({ map: label(look.name, look.text), transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 })))
+    const lb = new THREE.Mesh(own(new THREE.PlaneGeometry(1.24, 0.426).rotateX(-Math.PI / 2)), own(new THREE.MeshStandardMaterial({ map: label(look.name), transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 })))
     lb.position.set(0, T + 0.006, 0.27); lb.receiveShadow = true; tab.add(lb)
     const block = mesh(own(new THREE.BoxGeometry(W - 0.4, 0.15, D - 0.36)), [edgeM, edgeM, cream, cream, edgeM, edgeM], g, i)
     block.position.set(0.03, 0.12, -0.04); block.rotation.y = 0.008
@@ -195,7 +226,7 @@ function makeStack(host, canvas, onOpen, onCard) {
 
   const pose = () => F.forEach((f, i) => {
     const o = f.o, lean = open >= 0 && i > open ? 1 : 0
-    f.lid.rotation.x = -(f.top ? 104 : 60) * rad * Math.max(0, o)
+    f.lid.rotation.x = -(f.top ? 82 : 60) * rad * Math.max(0, o)
     f.fan = mix(f.fan || 0, lean * 2.2 * rad, 0.12); if (i) f.g.rotation.x = -f.fan
     // A folder riding on an open lid is tipped back with it, so its tall back (the spine and the
     // lid, 0.3 high) leans out past the lid's hinge edge and shows as a stray band of that
@@ -225,9 +256,9 @@ function makeStack(host, canvas, onOpen, onCard) {
     const r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return
     gl.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); gl.setSize(r.width, r.height, false); cam.aspect = r.width / r.height
     const lw = Math.max(1, r.width - PAD_X * 2), lh = Math.max(1, r.height - PAD_Y * 2)
-    const t = Math.tan((cam.fov / 2) * rad); cam.dist = Math.max(2.6 / t, 2.5 / (t * (lw / lh))) * (r.height / lh)
+    const t = Math.tan((cam.fov / 2) * rad); cam.dist = Math.max(3.15 / t, 3.0 / (t * (lw / lh))) * (r.height / lh)
     // nudge the pile to the right (a negative offset moves the picture right)
-    cam.setViewOffset(r.width, r.height, -Math.round(lw * SHIFT), -Math.round(lh * 0.07), r.width, r.height)
+    cam.setViewOffset(r.width, r.height, -Math.round(lw * SHIFT), 0, r.width, r.height)
     cam.updateProjectionMatrix(); wake()
   }
   const aim = () => {
@@ -353,7 +384,7 @@ export default function FolderStack3D() {
 
   return (
     <div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-[minmax(250px,320px)_1fr]">
-      <style>{'.folder-stage{touch-action:pan-y;overscroll-behavior:auto;cursor:grab;outline:0}.folder-stage.on{cursor:pointer}.folder-stage.drag{cursor:grabbing}'}</style>
+      <style>{'.folder-stage{touch-action:pan-y;overscroll-behavior:auto;cursor:grab;outline:0}.folder-stage.on{cursor:pointer}.folder-stage.drag{cursor:grabbing}.folder-row{background:none;border:0;border-left:2px solid rgba(31,29,26,.15);padding:6px 0 6px 12px;font-size:15px;color:#6b665f;cursor:pointer;text-align:left;transition:color .15s,border-color .15s}.folder-row:hover{color:#1f1d1a}.folder-row[aria-pressed=true]{color:#1f1d1a;font-weight:600;border-left-color:#a97b4b}.folder-row:focus-visible{outline:2px solid #a97b4b;outline-offset:2px}'}</style>
       {/* left: the open folder in plain text (readable, and what a screen reader gets), then the list */}
       <div className="order-2 md:order-1">
         {/* every description sits in the same grid cell, so the cell is as tall as the longest one
@@ -371,17 +402,15 @@ export default function FolderStack3D() {
             )
           })}
         </aside>
-        <nav aria-label="Services" onKeyDown={keys} className="mt-4 flex flex-wrap gap-1 md:flex-col md:items-start">
+        <nav aria-label="Services" onKeyDown={keys} className="mt-3 flex flex-wrap gap-x-5 gap-y-1 md:flex-col md:items-start md:gap-0">
           {SERVICES.map((sv, i) => {
-            const l = LOOK[sv.id] || LOOK.web
             return (
               <button key={sv.id} id={`folder-btn-${i}`} type="button" aria-pressed={open === i}
                 onPointerEnter={(e) => { if (e.pointerType === 'mouse') { clearTimeout(dwell.current); dwell.current = setTimeout(() => api.current?.setOpen(i), 120) } }}
                 onPointerLeave={() => clearTimeout(dwell.current)}
                 onFocus={(e) => e.currentTarget.matches(':focus-visible') && api.current?.setOpen(i)}
                 onClick={() => { clearTimeout(dwell.current); api.current?.setOpen(i) }}
-                className="glass-btn min-h-[40px] px-4 text-[14px]" style={{ fontFamily: SANS, fontWeight: 500 }}>
-                <i style={{ width: 16, height: 12, borderRadius: 2, background: l.color, boxShadow: 'inset 0 0 0 1px rgba(31,29,26,.25)', transform: open === i ? 'translateY(-2px) rotate(-10deg)' : 'none', transition: 'transform .2s' }} />
+                className="folder-row" style={{ fontFamily: SANS }}>
                 {sv.title}
               </button>
             )
@@ -389,7 +418,7 @@ export default function FolderStack3D() {
         </nav>
       </div>
       {/* right: the pile, as tall as the screen allows once the heading is accounted for */}
-      <div ref={host} className="folder-stage relative order-1 md:order-2" style={{ height: STAGE_H, marginTop: 'clamp(24px, 5vw, 56px)' }}>
+      <div ref={host} className="folder-stage relative order-1 md:order-2" style={{ height: STAGE_H, marginTop: 'clamp(16px, 3.5vw, 44px)' }}>
         <canvas ref={canvas} aria-hidden="true" className="absolute" style={{ left: -PAD_X, right: -PAD_X, top: -PAD_Y, bottom: -PAD_Y, width: `calc(100% + ${PAD_X * 2}px)`, height: `calc(100% + ${PAD_Y * 2}px)`, zIndex: 20, pointerEvents: 'none' }} />
         {modal && <ServiceModal s={SERVICES[modal.i]} look={LOOK[SERVICES[modal.i].id] || LOOK.web} n={modal.i} onClose={() => setModal(null)} />}
         {failed && <p className="absolute inset-0 grid place-items-center text-sm" style={{ color: '#6b665f' }}>This needs WebGL, which is unavailable in this browser.</p>}

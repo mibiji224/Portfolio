@@ -35,7 +35,7 @@ const PAPER = '#f8f6f0'
 const BENTO = [[2, 2], [1, 1], [1, 2], [1, 1], [1, 2], [2, 2], [1, 1], [1, 1]]
 function Bento({ items, onOpen }) {
   return (
-    <div className="absolute inset-0 overflow-y-auto" style={{ padding: '150px clamp(16px, 3vw, 40px) 56px', WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, transparent 118px, #000 146px)', maskImage: 'linear-gradient(to bottom, transparent 0, transparent 118px, #000 146px)', scrollbarWidth: 'thin' }}>
+    <div className="absolute inset-0 overflow-y-auto" style={{ padding: '58px clamp(16px, 3vw, 40px) 40px', WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, transparent 40px, #000 56px)', maskImage: 'linear-gradient(to bottom, transparent 0, transparent 40px, #000 56px)', scrollbarWidth: 'thin' }}>
       <style>{`
         @keyframes bk-tile-in { from { opacity: 0; transform: translateY(18px) scale(0.98) } to { opacity: 1; transform: none } }
         .bk-tile { border-radius: 20px; isolation: isolate; transition: box-shadow .35s, border-color .25s }
@@ -43,7 +43,11 @@ function Bento({ items, onOpen }) {
         .bk-tile:hover, .bk-tile:focus-visible { border-color: rgba(31,29,26,.3); box-shadow: 0 20px 32px -18px rgba(40,28,12,.48) !important }
         .bk-tile:hover img, .bk-tile:focus-visible img { transform: scale(1.045) }
         .bk-tile:focus-visible { outline: 3px solid ${FOIL}; outline-offset: 3px }
-        .bk-tile-caption { border: 1px solid rgba(255,255,255,.72); border-radius: 14px; background: rgba(248,246,240,.94); color: ${INK}; box-shadow: 0 5px 18px rgba(31,29,26,.12); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px) }
+        .bk-tile-caption { color: #fbf3df; background: linear-gradient(to top, rgba(26,16,8,.86) 0%, rgba(26,16,8,.62) 55%, rgba(26,16,8,0) 100%); padding-top: 46px !important }
+        .bk-tile-no { display: inline-flex; align-items: center; gap: 8px; color: #e6c987; font-size: 10.5px; letter-spacing: .16em }
+        .bk-tile-no::after { content: ''; width: 26px; height: 1px; background: linear-gradient(90deg, #e6c987, rgba(230,201,135,0)) }
+        .bk-tile-title { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 8px rgba(0,0,0,.45) }
+        .bk-tile-sub { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(251,243,223,.72); font-size: 12px }
         .bk-tile .bk-open { opacity: 0; transform: translateY(4px); transition: opacity 0.3s, transform 0.3s }
         .bk-tile:hover .bk-open, .bk-tile:focus-visible .bk-open { opacity: 1; transform: none }
         @media (prefers-reduced-motion: reduce) { .bk-tile { animation: none !important } .bk-tile img { transition: none } }
@@ -58,12 +62,13 @@ function Bento({ items, onOpen }) {
               {pr.image
                 ? <img src={pr.image} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
                 : <span className="absolute inset-0 grid place-items-center p-5 text-center" style={{ fontFamily: SANS, fontWeight: 600, fontSize: 'clamp(18px, 1.8vw, 26px)', letterSpacing: '-0.025em', color: '#f3e6c4' }}>{pr.title}</span>}
-              <span className="bk-tile-caption absolute inset-x-2 bottom-2 flex items-end justify-between gap-3 p-3 md:inset-x-3 md:bottom-3 md:p-4" style={{ fontFamily: SANS }}>
+              <span className="bk-tile-caption absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 px-3 pb-3 md:px-4 md:pb-4" style={{ fontFamily: SANS }}>
                 <span className="min-w-0">
-                  <span className="block" style={{ fontFamily: MONO, fontSize: 10, letterSpacing: '0.14em', color: SOFT }}>{String(i + 1).padStart(2, '0')}</span>
-                  <span className="block truncate" style={{ fontSize: 'clamp(14px, 1.3vw, 18px)', fontWeight: 600, letterSpacing: '-0.015em' }}>{pr.title}</span>
+                  <span className="bk-tile-no" style={{ fontFamily: MONO }}>{String(i + 1).padStart(2, '0')}</span>
+                  <span className="bk-tile-title" style={{ fontSize: 'clamp(16px, 1.6vw, 22px)', fontWeight: 650, letterSpacing: '-0.02em', lineHeight: 1.1 }}>{pr.title}</span>
+                  {pr.subtitle && <span className="bk-tile-sub">{pr.subtitle}</span>}
                 </span>
-                <span className="bk-open shrink-0 rounded-full border px-2.5 py-1" style={{ borderColor: 'rgba(31,29,26,.2)', fontSize: 12, fontWeight: 500 }}>Open ↗</span>
+                <span className="bk-open shrink-0 rounded-full px-3 py-1" style={{ background: 'rgba(251,243,223,.95)', color: INK, fontSize: 12, fontWeight: 600 }}>Open ↗</span>
               </span>
             </button>
           )
@@ -1300,7 +1305,7 @@ export default function BookShelf3D({ shelves, onOpen }) {
 
       {/* the section's projects as a pile of hardbound books (its own canvas, over this sleeping one) */}
       {ui.mode === 'stack' && !ui.transitioning && sec && ui.layout === 'books' && (
-        <div className="bk-motion absolute inset-0 overflow-hidden" style={{ padding: '140px clamp(16px, 3vw, 40px) 24px', animation: 'bk-books-in 0.8s cubic-bezier(.2,.8,.2,1) both' }}>
+        <div className="bk-motion absolute inset-0 overflow-hidden" style={{ padding: '52px clamp(16px, 3vw, 40px) 16px', animation: 'bk-books-in 0.8s cubic-bezier(.2,.8,.2,1) both' }}>
           <div className="mx-auto h-full w-full max-w-[1500px]">
             <ProjectBook key={sec.id} items={sec.items} onOpen={(pr) => { sfx.click(); onOpen?.(pr) }} />
           </div>

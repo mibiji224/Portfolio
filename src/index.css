@@ -2,6 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Dancing Script (SIL OFL): the handwriting of the section headings, here for the project book's text */
+@font-face { font-family: 'Dancing Script'; src: url('/fonts/DancingScript.ttf') format('truetype'); font-weight: 400 700; font-display: swap; }
 /* Kaushan Script (SIL OFL): the pirate's brush-lettered note on the book's sound prompt */
 @font-face { font-family: 'Kaushan Script'; src: url('/fonts/KaushanScript-Regular.ttf') format('truetype'); font-display: swap; }
 

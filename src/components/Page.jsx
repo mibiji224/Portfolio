@@ -47,8 +47,8 @@ function useContent() {
       : CERTIFICATIONS,
     projects: (d.projects.length ? d.projects : FALLBACK_PROJECTS).map((p) => ({
       id: p.id, title: p.title, subtitle: p.subtitle, description: p.description, category: p.category || 'development',
-      stack: [...(p.tech_stack || []), ...(p.tools || [])], image: p.images?.[0]?.src, extra: (p.images || []).length,
-      demo: p.demo_url, github: p.github_url, soon: p.is_coming_soon,
+      stack: [...(p.tech_stack || []), ...(p.tools || [])], image: p.images?.[0]?.src, images: (p.images || []).map((x) => x.src).filter(Boolean), extra: (p.images || []).length,
+      demo: p.demo_url, github: p.github_url, soon: p.is_coming_soon, created: p.created_at,
       tags: PROJECT_TAGS[String(p.title).toLowerCase()] || [],
     })),
   }), [d])
@@ -212,14 +212,16 @@ function Contact() {
 export default function Page() {
   const root = useRef(null)
   const c = useContent()
+  // newest on top: the date the project was added (editable in the admin), oldest at the bottom
+  const newest = (a, b) => (Date.parse(b.created) || 0) - (Date.parse(a.created) || 0)
   const code = c.projects.filter((p) => p.category === 'development')
   const shelves = useMemo(() => [
     { id: 'dev', kind: 'dev', title: 'Software development', blurb: 'Apps and sites, built end to end',
-      items: [...code.filter((p) => !p.soon), ...code.filter((p) => p.soon)] },
+      items: [...code].sort(newest) },
     { id: 'graphics', kind: 'media', title: 'Graphics & media', blurb: 'Posts, layouts and brand work',
-      items: c.projects.filter((p) => p.category === 'graphics' && p.image) },
+      items: c.projects.filter((p) => p.category === 'graphics' && p.image).sort(newest) },
     { id: 'art', kind: 'media', title: 'Creative arts', blurb: 'Illustration and artwork',
-      items: c.projects.filter((p) => p.category !== 'development' && p.category !== 'graphics' && p.image) },
+      items: c.projects.filter((p) => p.category !== 'development' && p.category !== 'graphics' && p.image).sort(newest) },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [c.projects])
   // the role with the fullest software-relevant detail goes first, the rest are listed compactly
